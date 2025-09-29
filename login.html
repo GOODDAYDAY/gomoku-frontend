@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gomoku - Login</title>
+  <link rel="stylesheet" href="css/login.css">
+</head>
+<body class="fade-in">
+
+  <!-- Navbar -->
+  <header class="navbar">
+    <div class="logo">GOMOKU</div>
+    <nav>
+      <ul>
+        <li><a href="./home.html">Home</a></li>
+        <li><a href="./leaderboard.html">Leaderboard</a></li>
+        <li><a href="./profile.html">Profile</a></li>
+        <li><a href="./settings.html">Settings</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <!-- Login Section -->
+  <section class="login-section">
+    <div class="login-card">
+      <h2>Login to Gomoku</h2>
+      <form id="login-form">
+        <label for="username">Username</label>
+        <input type="text" id="username" placeholder="Enter username" required>
+
+        <label for="password">Password</label>
+        <input type="password" id="password" placeholder="Enter password" required>
+
+        <button type="submit" class="btn">Login</button>
+      </form>
+      <p class="signup-text">
+        Don't have an account? <a href="#" id="signup-link">Sign Up</a>
+      </p>
+    </div>
+  </section>
+
+  <script src="js/login.js"></script>
+</body>
+</html>
