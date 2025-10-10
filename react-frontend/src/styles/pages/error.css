@@ -1,0 +1,48 @@
+:root {
+  --nus-blue: #003D7C;
+  --nus-orange: #EF7C00;
+  --white: #FFFFFF;
+  --grey-dark: #2F2F2F;
+  --font-primary: 'Roboto', sans-serif;
+}
+
+body {
+  font-family: var(--font-primary);
+  background-color: var(--white);
+  color: var(--grey-dark);
+  margin: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+}
+
+.error-card {
+  text-align: center;
+  background-color: var(--nus-orange);
+  color: var(--white);
+  padding: 3rem 2rem;
+  border-radius: 12px;
+  box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+}
+
+.error-card h1 { font-size: 4rem; margin-bottom: 1rem; }
+
+.error-card p { font-size: 1.2rem; margin-bottom: 2rem; }
+
+.btn {
+  padding: 0.7rem 1.5rem;
+  border: none;
+  border-radius: 6px;
+  background-color: var(--white);
+  color: var(--nus-orange);
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.btn:hover { background-color: var(--nus-blue); color: var(--white); }
+
+@media (max-width: 480px) {
+  .error-card { padding: 2rem 1.5rem; }
+  .error-card h1 { font-size: 2.5rem; }
+}

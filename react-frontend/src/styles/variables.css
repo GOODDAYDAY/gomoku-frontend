@@ -1,0 +1,23 @@
+:root {
+  /* Colors */
+  --nus-blue: #003D7C;
+  --nus-orange: #EF7C00;
+  --white: #FFFFFF;
+  --grey-dark: #2F2F2F;
+  --grey-light: #DDDDDD;
+  --success-green: #28A745;
+  --error-red: #DC3545;
+
+  /* Font */
+  --font-primary: 'Roboto', sans-serif;
+
+  /* Shadows */
+  --shadow-light: 0 4px 12px rgba(0,0,0,0.1);
+  --shadow-medium: 0 8px 20px rgba(0,0,0,0.15);
+  --shadow-heavy: 0 12px 30px rgba(0,0,0,0.2);
+
+  /* Border radius */
+  --radius-small: 4px;
+  --radius-medium: 6px;
+  --radius-large: 12px;
+}
