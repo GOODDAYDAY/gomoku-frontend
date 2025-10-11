@@ -1,0 +1,136 @@
+:root {
+  --nus-blue: #003D7C;
+  --nus-orange: #EF7C00;
+  --nus-gold: #CBA135;
+  --white: #FFFFFF;
+  --grey-dark: #2F2F2F;
+  --grey-light: #DDDDDD;
+  --nus-blue-light: #5A8FB9;
+  --nus-gray-light: #F1F1F1;
+  --font-primary: 'Roboto', sans-serif;
+}
+
+/* Reset */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: var(--font-primary);
+  background-color: var(--nus-gray-light);
+  color: var(--grey-dark);
+}
+
+/* Navbar */
+.navbar {
+  background-color: var(--nus-blue);
+  color: var(--white);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem 2rem;
+}
+
+.navbar .logo { font-weight: bold; font-size: 1.5rem; }
+
+.navbar nav ul { list-style: none; display: flex; gap: 1.5rem; }
+
+.navbar nav ul li a {
+  color: var(--white);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.navbar nav ul li a:hover { color: var(--nus-orange); }
+
+/* Login Section */
+.login-section {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: calc(100vh - 70px);
+  background: linear-gradient(to right, var(--nus-blue-light), var(--nus-blue));
+  padding: 2rem;
+}
+
+.login-card {
+  background-color: var(--white);
+  padding: 2rem 2.5rem;
+  border-radius: 12px;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.1);
+  max-width: 400px;
+  width: 100%;
+  text-align: center;
+}
+
+.login-card h2 {
+  margin-bottom: 1.5rem;
+  color: var(--nus-blue);
+}
+
+.login-card form {
+  display: flex;
+  flex-direction: column;
+}
+
+.login-card label {
+  text-align: left;
+  margin-bottom: 0.5rem;
+  font-weight: 500;
+}
+
+.login-card input {
+  padding: 0.6rem 0.8rem;
+  margin-bottom: 1rem;
+  border-radius: 6px;
+  border: 1px solid var(--grey-light);
+  font-size: 1rem;
+  transition: border-color 0.3s ease;
+}
+
+.login-card input:focus {
+  outline: none;
+  border-color: var(--nus-orange);
+  box-shadow: 0 0 5px var(--nus-orange);
+}
+
+.login-card .btn {
+  padding: 0.7rem 1rem;
+  background-color: var(--nus-orange);
+  border: none;
+  border-radius: 6px;
+  color: var(--white);
+  font-size: 1rem;
+  cursor: pointer;
+  transition: background-color 0.3s ease;
+}
+
+.login-card .btn:hover {
+  background-color: var(--nus-gold);
+}
+
+.signup-text {
+  margin-top: 1rem;
+  font-size: 0.9rem;
+}
+
+.signup-text a {
+  color: var(--nus-orange);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.signup-text a:hover { text-decoration: underline; }
+
+/* Fade-in effect */
+.fade-in {
+  opacity: 0;
+  animation: fadeIn 1s ease-in-out forwards;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Responsive */
+@media (max-width: 480px) {
+  .login-card { padding: 1.5rem 1.8rem; }
+}

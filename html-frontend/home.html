@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gomoku - Home</title>
+  <link rel="stylesheet" href="css/home.css">
+</head>
+<body class="fade-in">
+
+  <!-- Navbar -->
+  <header class="navbar">
+    <div class="logo">GOMOKU</div>
+    <nav>
+      <ul>
+        <li><a href="./home.html">Home</a></li>
+        <li><a href="./leaderboard.html">Leaderboard</a></li>
+        <li><a href="./profile.html">Profile</a></li>
+        <li><a href="./settings.html">Settings</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <!-- Hero Section -->
+  <section class="hero">
+    <h1>Welcome to Gomoku Multiplayer Game</h1>
+    <p>Challenge your friends and climb the leaderboard!</p>
+    <div class="hero-buttons">
+      <button class="btn" id="custom-room-btn">Custom Room</button>
+      <button class="btn outline" id="join-queue-btn">Join Queue</button>
+    </div>
+  </section>
+
+  <!-- Sample Game Section -->
+  <section class="game-demo">
+    <h2>Game Preview</h2>
+    <p class="online-count">
+      Players online: <span id="online-count">1245</span>
+    </p>
+    <div class="board" id="demo-board">
+      <!-- 15x15 demo board cells will be generated dynamically -->
+    </div>
+
+    <!-- Game Highlights -->
+    <div class="game-highlights">
+      <h3>Recent Highlights</h3>
+      <ul>
+        <li>Fastest Win: 3 mins</li>
+        <li>Longest Streak: 5 Wins</li>
+        <li>Recent Opponent: LiYuanXing</li>
+      </ul>
+    </div>
+  </section>
+
+  <script src="js/home.js"></script>
+</body>
+</html>

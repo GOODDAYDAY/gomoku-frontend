@@ -1,0 +1,146 @@
+:root {
+  --nus-blue: #003D7C;
+  --nus-orange: #EF7C00;
+  --nus-gold: #CBA135;
+  --white: #FFFFFF;
+  --grey-dark: #2F2F2F;
+  --grey-light: #DDDDDD;
+  --nus-blue-light: #5A8FB9;
+  --nus-gray-light: #F1F1F1;
+  --font-primary: 'Roboto', sans-serif;
+}
+
+/* Body */
+body {
+  font-family: var(--font-primary);
+  background-color: var(--nus-gray-light);
+  color: var(--grey-dark);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* Navbar */
+.navbar {
+  background-color: var(--nus-blue);
+  color: var(--white);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem 2rem;
+  z-index: 10;
+  position: relative;
+}
+
+.navbar .logo {
+  font-weight: bold;
+  font-size: 1.5rem;
+}
+
+.navbar nav ul {
+  list-style: none;
+  display: flex;
+  gap: 1.5rem;
+}
+
+.navbar nav ul li a {
+  color: var(--white);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.navbar nav ul li a:hover {
+  color: var(--nus-orange);
+}
+
+/* Falling stones background */
+.falling-stones {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.falling-stones .stone {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--nus-blue-light);
+  position: absolute;
+  top: -50px;
+  opacity: 0.8;
+  animation-name: fall;
+  animation-timing-function: linear;
+}
+
+@keyframes fall {
+  0% {
+    transform: translateY(-50px) rotate(0deg);
+    opacity: 0.8;
+  }
+  100% {
+    transform: translateY(110vh) rotate(360deg);
+    opacity: 0;
+  }
+}
+
+/* Error Section */
+.error-section {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  height: calc(100vh - 70px);
+  text-align: center;
+  padding: 2rem;
+}
+
+.error-section h1 {
+  font-size: 6rem;
+  color: var(--nus-orange);
+  margin: 1rem 0;
+}
+
+.error-section p {
+  font-size: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.btn-home {
+  padding: 0.8rem 1.5rem;
+  background-color: var(--nus-blue);
+  color: var(--white);
+  text-decoration: none;
+  border-radius: 8px;
+  font-weight: bold;
+  transition: all 0.3s ease;
+}
+
+.btn-home:hover {
+  background-color: var(--nus-orange);
+}
+
+/* Fade-in */
+.fade-in {
+  opacity: 0;
+  animation: fadeIn 0.8s ease-in-out forwards;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Responsive */
+@media (max-width: 480px) {
+  .error-section h1 {
+    font-size: 4rem;
+  }
+
+  .error-section p {
+    font-size: 1.2rem;
+  }
+}
