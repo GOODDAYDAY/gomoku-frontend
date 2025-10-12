@@ -4,6 +4,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import { SettingsProvider } from "./context/SettingsContext";
 import { LoaderProvider } from "./context/LoaderContext"; // ✅ new global loader context
 import Navbar from "./components/Navbar";
+import InstallPrompt from "./components/InstallPrompt";
+import BackgroundMusic from "./components/BackgroundMusic";
 
 import Loader from "./pages/Loader";
 import Home from "./pages/Home";
@@ -18,6 +20,8 @@ export default function App() {
       <LoaderProvider>
         <Router>
           <AppContent />
+          <BackgroundMusic /> {/* 🎵 added here */}
+          <InstallPrompt />
         </Router>
       </LoaderProvider>
     </SettingsProvider>
