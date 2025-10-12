@@ -15,16 +15,20 @@ export default function App() {
     <SettingsProvider>
       <Router>
         <div className="min-h-screen flex flex-col items-center bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
-          {/* Keep navbar hidden on loader */}
           <Routes>
+            {/* Loader Page - no navbar */}
             <Route path="/loader" element={<Loader />} />
+
+            {/* Home Page - has built-in hero navbar */}
+            <Route path="/" element={<Home />} />
+
+            {/* Other pages - show navbar at top */}
             <Route
               path="*"
               element={
                 <>
                   <Navbar />
                   <Routes>
-                    <Route path="/" element={<Home />} />
                     <Route path="/leaderboard" element={<Leaderboard />} />
                     <Route path="/settings" element={<Settings />} />
                     <Route path="/profile" element={<Profile />} />
