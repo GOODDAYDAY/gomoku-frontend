@@ -48,3 +48,10 @@ body {
   animation: stoneFade 10s ease-in-out infinite;
 }
 
+#root {
+  opacity: 0;
+  animation: fadeIn 0.8s ease forwards;
+}
+@keyframes fadeIn {
+  to { opacity: 1; }
+}

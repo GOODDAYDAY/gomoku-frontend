@@ -4,15 +4,18 @@ import { useNavigate } from "react-router-dom";
 export default function Loader() {
   const nav = useNavigate();
   useEffect(() => {
-    const t = setTimeout(() => nav("/", { replace: true }), 1200);
+    const t = setTimeout(() => nav("/", { replace: true }), 1800);
     return () => clearTimeout(t);
   }, [nav]);
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 dark:bg-gray-900">
-      <div className="text-3xl font-bold mb-6 dark:text-white">Gomoku</div>
-      <div className="w-14 h-14 border-4 border-gray-300 border-t-orange-500 rounded-full animate-spin" />
-      <p className="mt-4 text-gray-500 dark:text-gray-300 text-sm">Loading game assets…</p>
+    <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-[#003D7C] via-[#0D1B2A] to-[#EF7C00] text-white">
+      <div className="relative w-20 h-20">
+        <div className="absolute inset-0 border-4 border-white/30 border-t-[#FFD166] rounded-full animate-spin" />
+        <div className="absolute inset-3 border-4 border-white/10 border-t-[#EF7C00] rounded-full animate-[spin_3s_linear_infinite]" />
+      </div>
+      <h1 className="mt-6 text-4xl font-extrabold tracking-wider">GOMOKU</h1>
+      <p className="mt-2 text-sm text-gray-200 animate-pulse">Initializing...</p>
     </div>
   );
 }

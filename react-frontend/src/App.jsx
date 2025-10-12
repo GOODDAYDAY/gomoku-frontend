@@ -1,0 +1,128 @@
+import React from "react";
+import { BrowserRouter as Router, Routes, Route, useLocation } from "react-router-dom";
+import { AnimatePresence, motion } from "framer-motion";
+import { SettingsProvider } from "./context/SettingsContext";
+import { LoaderProvider } from "./context/LoaderContext"; // ✅ new global loader context
+import Navbar from "./components/Navbar";
+
+import Loader from "./pages/Loader";
+import Home from "./pages/Home";
+import Leaderboard from "./pages/Leaderboard";
+import Settings from "./pages/Settings";
+import Profile from "./pages/Profile";
+import GameRoom from "./pages/GameRoom";
+
+export default function App() {
+  return (
+    <SettingsProvider>
+      <LoaderProvider>
+        <Router>
+          <AppContent />
+        </Router>
+      </LoaderProvider>
+    </SettingsProvider>
+  );
+}
+
+/* 🌀 Handles smooth transitions between pages */
+function AppContent() {
+  const location = useLocation();
+
+  return (
+    <div className="min-h-screen flex flex-col items-center bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 overflow-x-hidden">
+      <AnimatePresence mode="wait">
+        <Routes location={location} key={location.pathname}>
+          {/* Loader Page (no transition, no navbar) */}
+          <Route
+            path="/loader"
+            element={
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.5 }}
+              >
+                <Loader />
+              </motion.div>
+            }
+          />
+
+          {/* Home Page (has built-in navbar inside Hero) */}
+          <Route
+            path="/"
+            element={
+              <PageTransition>
+                <Home />
+              </PageTransition>
+            }
+          />
+
+          {/* Other pages with Navbar */}
+          <Route
+            path="*"
+            element={
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.4 }}
+                className="w-full flex flex-col items-center"
+              >
+                <Navbar />
+                <Routes>
+                  <Route
+                    path="/leaderboard"
+                    element={
+                      <PageTransition>
+                        <Leaderboard />
+                      </PageTransition>
+                    }
+                  />
+                  <Route
+                    path="/settings"
+                    element={
+                      <PageTransition>
+                        <Settings />
+                      </PageTransition>
+                    }
+                  />
+                  <Route
+                    path="/profile"
+                    element={
+                      <PageTransition>
+                        <Profile />
+                      </PageTransition>
+                    }
+                  />
+                  <Route
+                    path="/room"
+                    element={
+                      <PageTransition>
+                        <GameRoom />
+                      </PageTransition>
+                    }
+                  />
+                </Routes>
+              </motion.div>
+            }
+          />
+        </Routes>
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/* 🌈 Smooth transition wrapper for all routes */
+function PageTransition({ children }) {
+  return (
+    <motion.div
+      className="w-full"
+      initial={{ opacity: 0, y: 15 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -15 }}
+      transition={{ duration: 0.4, ease: "easeInOut" }}
+    >
+      {children}
+    </motion.div>
+  );
+}
