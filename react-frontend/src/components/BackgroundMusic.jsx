@@ -1,9 +1,17 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useSettings } from "../context/SettingsContext";
 
 export default function BackgroundMusic() {
-  const { music } = useSettings();       // controlled by Settings toggle
+  const { music } = useSettings();
   const audioRef = useRef(null);
+  const [currentIndex, setCurrentIndex] = useState(0);
+
+  // 🔹 Dynamically import all files in /public/sounds/bgm
+  const tracks = importAll(require.context("../assets/bgm", false, /\.(mp3|wav)$/));
+
+  function importAll(r) {
+    return r.keys().map(r);
+  }
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -11,25 +19,38 @@ export default function BackgroundMusic() {
 
     audio.volume = 0.35;
 
-    // Browser requires user gesture before play
+    // Auto-switch when track ends
+    const handleEnded = () => {
+      setCurrentIndex((prev) => (prev + 1) % tracks.length);
+    };
+    audio.addEventListener("ended", handleEnded);
+
+    // Browser click to allow autoplay
     const tryPlay = () => {
       if (music) audio.play().catch(() => {});
     };
     document.addEventListener("click", tryPlay, { once: true });
 
-    // Play or pause based on toggle
-    if (music) {
-      audio.play().catch(() => {});
-    } else {
-      audio.pause();
-    }
+    if (music) audio.play().catch(() => {});
+    else audio.pause();
 
-    return () => document.removeEventListener("click", tryPlay);
-  }, [music]);
+    return () => {
+      audio.removeEventListener("ended", handleEnded);
+      document.removeEventListener("click", tryPlay);
+    };
+  }, [music, currentIndex]);
+
+  if (tracks.length === 0) return null;
 
   return (
-    <audio ref={audioRef} loop>
-      <source src="/sounds/background.mp3" type="audio/mpeg" />
+    <audio
+      ref={audioRef}
+      key={currentIndex}
+      autoPlay
+      preload="auto"
+      loop={false} // false because we manually loop across tracks
+    >
+      <source src={tracks[currentIndex]} type="audio/mpeg" />
     </audio>
   );
 }

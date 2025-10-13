@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { X } from "lucide-react";
 
 export default function InstallPrompt() {
   const [deferredPrompt, setDeferredPrompt] = useState(null);
@@ -18,18 +19,47 @@ export default function InstallPrompt() {
     if (!deferredPrompt) return;
     deferredPrompt.prompt();
     const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === "accepted") console.log("App installed!");
+    if (outcome === "accepted") console.log("✅ App installed!");
     setVisible(false);
   };
+
+  const handleClose = () => {
+    setVisible(false);
+    setDeferredPrompt(null);
+    localStorage.setItem("installPromptDismissed", "1");
+  };
+
+  useEffect(() => {
+    if (localStorage.getItem("installPromptDismissed") === "1") setVisible(false);
+  }, []);
 
   if (!visible) return null;
 
   return (
-    <div className="fixed bottom-6 right-6 bg-[#003D7C] text-white px-4 py-2 rounded-lg shadow-lg animate-bounce z-50">
-      <p className="text-sm font-medium">Install Gomoku App?</p>
+    <div
+      className="
+        fixed bottom-6 right-6 sm:right-6 sm:bottom-6
+        left-1/2 sm:left-auto -translate-x-1/2 sm:translate-x-0
+        bg-[#003D7C] text-white px-4 py-3 rounded-lg shadow-xl
+        z-50 w-[90%] sm:w-64 max-w-xs animate-fadeIn
+        border border-[#EF7C00]/50
+      "
+    >
+      {/* ❌ Close Icon */}
+      <button
+        onClick={handleClose}
+        className="absolute top-1.5 right-1.5 p-1 text-white/70 hover:text-white transition"
+        aria-label="Close"
+      >
+        <X size={16} />
+      </button>
+
+      <p className="text-sm font-semibold mb-2 text-center sm:text-left">
+        Install Gomoku App
+      </p>
       <button
         onClick={handleInstall}
-        className="mt-1 w-full bg-[#EF7C00] hover:bg-[#FFD166] text-black font-semibold px-3 py-1 rounded-md text-xs transition"
+        className="w-full bg-[#EF7C00] hover:bg-[#FFD166] text-black font-semibold px-3 py-1.5 rounded-md text-xs transition"
       >
         Install
       </button>
