@@ -15,6 +15,7 @@ import Profile from "./pages/Profile";
 import GameRoom from "./pages/GameRoom";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
+import Credits from "./pages/Credits";
 
 export default function App() {
   return (
@@ -121,6 +122,14 @@ function AppContent() {
                     element={
                       <PageTransition>
                         <Signup />
+                      </PageTransition>
+                    }
+                  />
+                  <Route
+                    path="/credits"
+                    element={
+                      <PageTransition>
+                        <Credits />
                       </PageTransition>
                     }
                   />
