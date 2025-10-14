@@ -1,9 +1,13 @@
 import React, { useState } from "react";
-import { NavLink, useLocation } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 
 export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [isLoggedIn, setIsLoggedIn] = useState(
+    localStorage.getItem("loggedIn") === "1"
+  );
   const location = useLocation();
+  const navigate = useNavigate();
   const isHome = location.pathname === "/";
 
   const navItems = [
@@ -12,6 +16,21 @@ export default function Navbar() {
     { name: "Settings", path: "/settings" },
     { name: "Profile", path: "/profile" },
   ];
+
+  const handleLoginClick = () => {
+    if (isLoggedIn) {
+      // Logout
+      localStorage.removeItem("loggedIn");
+      setIsLoggedIn(false);
+      alert("You have been logged out.");
+      navigate("/");
+    } else {
+      // Go to login page
+      navigate("/login");
+    }
+  };
+
+  const buttonText = isLoggedIn ? "Logout" : "Login";
 
   return (
     <nav
@@ -28,12 +47,15 @@ export default function Navbar() {
         }`}
       >
         {/* Brand */}
-        <div className="text-2xl font-bold tracking-wide">
+        <div
+          className="text-2xl font-bold tracking-wide cursor-pointer"
+          onClick={() => navigate("/")}
+        >
           <span className="text-[#EF7C00]">G</span>omoku
         </div>
 
         {/* Desktop Nav */}
-        <div className="hidden md:flex gap-8 text-lg font-semibold">
+        <div className="hidden md:flex items-center gap-8 text-lg font-semibold">
           {navItems.map(({ name, path }) => (
             <NavLink
               key={name}
@@ -41,9 +63,7 @@ export default function Navbar() {
               end
               className={({ isActive }) =>
                 `group relative transition duration-300 ${
-                  isActive
-                    ? "text-[#EF7C00]"
-                    : "hover:text-[#EF7C00]"
+                  isActive ? "text-[#EF7C00]" : "hover:text-[#EF7C00]"
                 }`
               }
             >
@@ -55,6 +75,19 @@ export default function Navbar() {
               ></span>
             </NavLink>
           ))}
+
+          {/* Login / Logout Button */}
+          <button
+            onClick={handleLoginClick}
+            className={`ml-6 px-5 py-1.5 rounded-md border-2 text-sm font-semibold transition-all duration-300
+            ${
+              isLoggedIn
+                ? "border-[#EF7C00] text-[#EF7C00] hover:bg-[#EF7C00] hover:text-white"
+                : "border-white text-white hover:border-[#EF7C00] hover:text-[#EF7C00]"
+            }`}
+          >
+            {buttonText}
+          </button>
         </div>
 
         {/* Hamburger */}
@@ -96,7 +129,7 @@ export default function Navbar() {
         </button>
       </div>
 
-      {/* Mobile Dropdown (Animated) */}
+      {/* Mobile Dropdown */}
       <div
         className={`md:hidden overflow-hidden transition-all duration-300 ease-in-out ${
           menuOpen ? "max-h-64 opacity-100" : "max-h-0 opacity-0"
@@ -125,6 +158,23 @@ export default function Navbar() {
               </NavLink>
             </li>
           ))}
+          {/* Mobile Login / Logout */}
+          <li>
+            <button
+              onClick={() => {
+                handleLoginClick();
+                setMenuOpen(false);
+              }}
+              className={`px-5 py-1.5 rounded-md border-2 text-sm font-semibold transition-all duration-300
+              ${
+                isLoggedIn
+                  ? "border-[#EF7C00] text-[#EF7C00] hover:bg-[#EF7C00] hover:text-white"
+                  : "border-white text-white hover:border-[#EF7C00] hover:text-[#EF7C00]"
+              }`}
+            >
+              {buttonText}
+            </button>
+          </li>
         </ul>
       </div>
     </nav>

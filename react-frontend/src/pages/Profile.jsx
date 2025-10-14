@@ -14,7 +14,7 @@ export default function Profile() {
   const [passOtp, setPassOtp] = useState("");
   const [emailOtpSent, setEmailOtpSent] = useState(false);
   const [passOtpSent, setPassOtpSent] = useState(false);
-  const [country, setCountry] = useState({ label: "Singapore 🇸🇬", value: "SG" });
+  const [country, setCountry] = useState({ label: "Singapore", value: "SG" });
   const [level, setLevel] = useState(12);
   const [xp, setXp] = useState(76);
   const [showPopup, setShowPopup] = useState(false);
