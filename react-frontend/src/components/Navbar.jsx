@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 
 export default function Navbar() {
@@ -10,6 +10,14 @@ export default function Navbar() {
   const navigate = useNavigate();
   const isHome = location.pathname === "/";
 
+  useEffect(() => {
+    // Update login status dynamically when localStorage changes
+    const handleStorageChange = () =>
+      setIsLoggedIn(localStorage.getItem("loggedIn") === "1");
+    window.addEventListener("storage", handleStorageChange);
+    return () => window.removeEventListener("storage", handleStorageChange);
+  }, []);
+
   const navItems = [
     { name: "Home", path: "/" },
     { name: "Leaderboard", path: "/leaderboard" },
@@ -19,13 +27,11 @@ export default function Navbar() {
 
   const handleLoginClick = () => {
     if (isLoggedIn) {
-      // Logout
       localStorage.removeItem("loggedIn");
       setIsLoggedIn(false);
       alert("You have been logged out.");
       navigate("/");
     } else {
-      // Go to login page
       navigate("/login");
     }
   };
@@ -40,7 +46,7 @@ export default function Navbar() {
           : "sticky top-0 bg-[#003D7C] text-white shadow-md"
       } transition-all duration-300`}
     >
-      {/* Main Bar */}
+      {/* Main Navbar */}
       <div
         className={`flex items-center justify-between max-w-6xl mx-auto px-4 ${
           isHome ? "py-2 sm:py-3" : "py-3"
@@ -54,7 +60,7 @@ export default function Navbar() {
           <span className="text-[#EF7C00]">G</span>omoku
         </div>
 
-        {/* Desktop Nav */}
+        {/* Desktop Menu */}
         <div className="hidden md:flex items-center gap-8 text-lg font-semibold">
           {navItems.map(({ name, path }) => (
             <NavLink
@@ -76,7 +82,7 @@ export default function Navbar() {
             </NavLink>
           ))}
 
-          {/* Login / Logout Button */}
+          {/* Desktop Login/Logout */}
           <button
             onClick={handleLoginClick}
             className={`ml-6 px-5 py-1.5 rounded-md border-2 text-sm font-semibold transition-all duration-300
@@ -90,10 +96,11 @@ export default function Navbar() {
           </button>
         </div>
 
-        {/* Hamburger */}
+        {/* Hamburger Icon */}
         <button
           onClick={() => setMenuOpen(!menuOpen)}
           className="md:hidden focus:outline-none text-white transition-transform duration-200"
+          aria-label="Toggle menu"
         >
           {menuOpen ? (
             <svg
@@ -131,15 +138,17 @@ export default function Navbar() {
 
       {/* Mobile Dropdown */}
       <div
-        className={`md:hidden overflow-hidden transition-all duration-300 ease-in-out ${
-          menuOpen ? "max-h-64 opacity-100" : "max-h-0 opacity-0"
+        className={`md:hidden transition-all duration-500 ease-in-out ${
+          menuOpen
+            ? "max-h-[500px] opacity-100 py-4"
+            : "max-h-0 opacity-0 py-0"
         } ${
           isHome
             ? "bg-[#00254C]/95 border-t border-[#EF7C00]/30 backdrop-blur-md"
             : "bg-[#003D7C]/95 border-t border-[#EF7C00]/30"
-        }`}
+        } overflow-hidden`}
       >
-        <ul className="flex flex-col items-center py-4 space-y-4 text-lg font-semibold">
+        <ul className="flex flex-col items-center space-y-4 text-lg font-semibold">
           {navItems.map(({ name, path }) => (
             <li key={name}>
               <NavLink
@@ -158,14 +167,15 @@ export default function Navbar() {
               </NavLink>
             </li>
           ))}
-          {/* Mobile Login / Logout */}
-          <li>
+
+          {/* ✅ Always Visible Mobile Login/Logout */}
+          <li className="pt-2">
             <button
               onClick={() => {
                 handleLoginClick();
                 setMenuOpen(false);
               }}
-              className={`px-5 py-1.5 rounded-md border-2 text-sm font-semibold transition-all duration-300
+              className={`px-6 py-2 rounded-md border-2 text-sm font-semibold transition-all duration-300 w-36 text-center
               ${
                 isLoggedIn
                   ? "border-[#EF7C00] text-[#EF7C00] hover:bg-[#EF7C00] hover:text-white"

@@ -13,6 +13,8 @@ import Leaderboard from "./pages/Leaderboard";
 import Settings from "./pages/Settings";
 import Profile from "./pages/Profile";
 import GameRoom from "./pages/GameRoom";
+import Login from "./pages/Login";
+import Signup from "./pages/Signup";
 
 export default function App() {
   return (
@@ -103,6 +105,22 @@ function AppContent() {
                     element={
                       <PageTransition>
                         <GameRoom />
+                      </PageTransition>
+                    }
+                  />
+                  <Route
+                    path="/login"
+                    element={
+                      <PageTransition>
+                        <Login />
+                      </PageTransition>
+                    }
+                  />
+                  <Route
+                    path="/signup"
+                    element={
+                      <PageTransition>
+                        <Signup />
                       </PageTransition>
                     }
                   />
