@@ -130,7 +130,8 @@ export default function Home() {
         text-gray-600 dark:text-gray-400 
         border-t border-gray-300 dark:border-[#1E324F] 
         bg-gray-100 dark:bg-[#0A1520]/80 backdrop-blur-sm">
-        © {new Date().getFullYear()} Gomoku Multiplayer | <Link to="/credits" className="text-[#EF7C00] hover:underline">Credits</Link> | Made with ❤️ at NUS ISS
+          Made with ❤️ at NUS ISS |
+        © {new Date().getFullYear()} Gomoku Multiplayer | <Link to="/credits" className="text-[#EF7C00] hover:underline">Credits</Link>
     </footer>
     </div>
   );
