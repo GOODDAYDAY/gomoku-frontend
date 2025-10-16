@@ -49,7 +49,7 @@ build-and-push:
     # Clean up local images to save space (optional)
     - docker image prune -f
   only:
-    - feature/other/cicd
+    - test
 
 # Stage 2: Deploy to Docker Swarm
 deploy-swarm:
@@ -77,4 +77,4 @@ deploy-swarm:
     name: test
     url: https://test-gomoku.goodyhao.me
   only:
-    - feature/other/cicd
+    - test
