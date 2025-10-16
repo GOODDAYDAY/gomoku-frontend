@@ -2,19 +2,19 @@ version: '3.8'
 
 services:
   gomoku-frontend:
-    # 使用 GitLab CI 构建并推送的镜像
+    # Image built and pushed by GitLab CI
     image: 152.42.207.145:5000/gomoku-project/gomoku-frontend:test
     ports:
-      - "8301:80"  # 映射到宿主机端口 3000
+      - "8301:80"  # Map to host port 8301
     networks:
       - gomoku-network
     deploy:
       mode: replicated
-      replicas: 2  # 副本数量
+      replicas: 2  # Number of replicas
       update_config:
-        parallelism: 1  # 滚动更新并行度
-        delay: 10s      # 更新延迟
-        failure_action: rollback  # 失败时回滚
+        parallelism: 1  # Rolling update parallelism
+        delay: 10s      # Update delay
+        failure_action: rollback  # Rollback on failure
       restart_policy:
         condition: on-failure
         delay: 5s
@@ -40,4 +40,4 @@ services:
 
 networks:
   gomoku-network:
-    external: true  # 使用后端已存在的 gomoku-network 网络
+    external: true  # Use existing gomoku-network from backend

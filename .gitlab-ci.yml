@@ -3,85 +3,85 @@ stages:
   - test-deploy
 
 variables:
-  # Docker 镜像配置
-  DOCKER_REGISTRY: "152.42.207.145:5000"  # 镜像仓库地址
+  # Docker image configuration
+  DOCKER_REGISTRY: "152.42.207.145:5000"  # Image registry address
   IMAGE_NAME: "gomoku-project/gomoku-frontend"
 
-  # Swarm 配置
+  # Swarm configuration
   STACK_NAME: "gomoku-stack"
 
-# 阶段1：构建前端并打包为 Docker 镜像
+# Stage 1: Build frontend and package as Docker image
 build-and-push:
   stage: test-build-and-push
   tags:
     - shell  # Shell Runner
   script:
-    # 1. 构建前端
+    # 1. Build frontend
     - echo "========================================="
-    - echo "步骤 1/4: 构建前端应用"
+    - echo "Step 1/4:Build frontend application"
     - echo "========================================="
     - npm install
     - npm run build
-    - echo "✓ 前端构建完成，静态文件位于 build/ 目录"
+    - echo "✓ Frontend build complete, static files in build/ directory"
 
-    # 2. 构建 Docker 镜像
+    # 2. Build Docker image
     - echo ""
     - echo "========================================="
-    - echo "步骤 2/4: 构建 Docker 镜像"
+    - echo "Step 2/4:Build Docker image"
     - echo "========================================="
     - docker build -t ${IMAGE_NAME}:test .
-    - echo "✓ Docker 镜像构建完成"
+    - echo "✓ Docker image build complete"
 
-    # 3. 标记镜像
+    # 3. Tag image
     - echo ""
     - echo "========================================="
-    - echo "步骤 3/4: 标记镜像"
+    - echo "Step 3/4:Tag image"
     - echo "========================================="
     - docker tag ${IMAGE_NAME}:test ${DOCKER_REGISTRY}/${IMAGE_NAME}:test
-    - echo "✓ 镜像标记完成"
+    - echo "✓ Image tagging complete"
 
-    # 4. 推送镜像到仓库
+    # 4. Push image to registry
     - echo ""
     - echo "========================================="
-    - echo "步骤 4/4: 推送镜像到仓库"
+    - echo "Step 4/4:Push image to registry"
     - echo "========================================="
     - docker push ${DOCKER_REGISTRY}/${IMAGE_NAME}:test
-    - echo "✓ 镜像推送完成: ${DOCKER_REGISTRY}/${IMAGE_NAME}:test"
+    - echo "✓ Image push complete:${DOCKER_REGISTRY}/${IMAGE_NAME}:test"
   after_script:
-    # 清理本地镜像以节省空间（可选）
+    # Clean up local images to save space (optional)
     - docker image prune -f
   only:
     - feature/other/cicd
 
-# 阶段2：部署到 Docker Swarm
+# Stage 2: Deploy to Docker Swarm
 deploy-swarm:
   stage: test-deploy
   script:
-    - echo "部署到 Docker Swarm 集群..."
+    - echo "Deploying to Docker Swarm cluster..."
 
-    # 检查网络是否存在
+    # Check if network exists
     - |
       if ! docker network ls | grep -q gomoku-network; then
-        echo "创建 gomoku-network..."
+        echo "Creating gomoku-network..."
         docker network create --driver overlay gomoku-network
       fi
 
-    # 部署或更新 Stack
+    # Deploy or update Stack
     - VERSION=test docker stack deploy -c docker-swarm-test.yml ${STACK_NAME} --with-registry-auth
 
-    # 等待服务启动
+    # Wait for service to start
     - sleep 10
 
-    # 检查服务状态
+    # Check service status
     - echo ""
     - echo "========================================="
-    - echo "服务部署状态"
+    - echo "Service Deployment Status"
     - echo "========================================="
     - docker stack services ${STACK_NAME}
     - docker service ps ${STACK_NAME}_gomoku-frontend
 
     - echo ""
-    - echo "✓ 部署完成!"
+    - echo "✓ Deployment complete!"
   environment:
     name: test
     url: https://test-gomoku.goodyhao.me
