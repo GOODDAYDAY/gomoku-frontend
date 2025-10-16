@@ -6,11 +6,6 @@ yarn-error.log*
 package-lock.json
 yarn.lock
 
-# Build outputs
-dist
-.next
-out
-
 # Test coverage
 coverage
 
