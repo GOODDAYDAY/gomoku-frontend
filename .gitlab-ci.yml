@@ -1,0 +1,89 @@
+stages:
+  - test-build-and-push
+  - test-deploy
+
+variables:
+  # Docker 镜像配置
+  DOCKER_REGISTRY: "152.42.207.145:5000"  # 镜像仓库地址
+  IMAGE_NAME: "gomoku-project/gomoku-frontend"
+
+  # Swarm 配置
+  STACK_NAME: "gomoku-stack"
+
+# 阶段1：构建前端并打包为 Docker 镜像
+build-and-push:
+  stage: test-build-and-push
+  tags:
+    - shell  # Shell Runner
+  script:
+    # 1. 构建前端
+    - echo "========================================="
+    - echo "步骤 1/4: 构建前端应用"
+    - echo "========================================="
+    - npm install
+    - npm run build
+    - echo "✓ 前端构建完成，静态文件位于 build/ 目录"
+
+    # 2. 构建 Docker 镜像
+    - echo ""
+    - echo "========================================="
+    - echo "步骤 2/4: 构建 Docker 镜像"
+    - echo "========================================="
+    - docker build -t ${IMAGE_NAME}:test .
+    - echo "✓ Docker 镜像构建完成"
+
+    # 3. 标记镜像
+    - echo ""
+    - echo "========================================="
+    - echo "步骤 3/4: 标记镜像"
+    - echo "========================================="
+    - docker tag ${IMAGE_NAME}:test ${DOCKER_REGISTRY}/${IMAGE_NAME}:test
+    - echo "✓ 镜像标记完成"
+
+    # 4. 推送镜像到仓库
+    - echo ""
+    - echo "========================================="
+    - echo "步骤 4/4: 推送镜像到仓库"
+    - echo "========================================="
+    - docker push ${DOCKER_REGISTRY}/${IMAGE_NAME}:test
+    - echo "✓ 镜像推送完成: ${DOCKER_REGISTRY}/${IMAGE_NAME}:test"
+  after_script:
+    # 清理本地镜像以节省空间（可选）
+    - docker image prune -f
+  only:
+    - feature/other/cicd
+
+# 阶段2：部署到 Docker Swarm
+deploy-swarm:
+  stage: test-deploy
+  script:
+    - echo "部署到 Docker Swarm 集群..."
+
+    # 检查网络是否存在
+    - |
+      if ! docker network ls | grep -q gomoku-network; then
+        echo "创建 gomoku-network..."
+        docker network create --driver overlay gomoku-network
+      fi
+
+    # 部署或更新 Stack
+    - VERSION=test docker stack deploy -c docker-swarm-test.yml ${STACK_NAME} --with-registry-auth
+
+    # 等待服务启动
+    - sleep 10
+
+    # 检查服务状态
+    - echo ""
+    - echo "========================================="
+    - echo "服务部署状态"
+    - echo "========================================="
+    - docker stack services ${STACK_NAME}
+    - docker service ps ${STACK_NAME}_gomoku-frontend
+
+    - echo ""
+    - echo "✓ 部署完成!"
+  environment:
+    name: test
+    url: https://test-gomoku.goodyhao.me
+  only:
+    - feature/other/cicd

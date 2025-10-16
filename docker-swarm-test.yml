@@ -1,0 +1,43 @@
+version: '3.8'
+
+services:
+  gomoku-frontend:
+    # 使用 GitLab CI 构建并推送的镜像
+    image: 152.42.207.145:5000/gomoku-project/gomoku-frontend:test
+    ports:
+      - "8301:80"  # 映射到宿主机端口 3000
+    networks:
+      - gomoku-network
+    deploy:
+      mode: replicated
+      replicas: 2  # 副本数量
+      update_config:
+        parallelism: 1  # 滚动更新并行度
+        delay: 10s      # 更新延迟
+        failure_action: rollback  # 失败时回滚
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+        window: 120s
+      labels:
+        - "traefik.enable=true"
+        - "traefik.http.routers.gomoku-frontend.rule=Host(`test-gomoku.goodyhao.me`)"
+        - "traefik.http.services.gomoku-frontend.loadbalancer.server.port=80"
+    environment:
+      - NODE_ENV=production
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 40s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  gomoku-network:
+    external: true  # 使用后端已存在的 gomoku-network 网络
