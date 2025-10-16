@@ -7,7 +7,10 @@ services:
     deploy:
       mode: global
     ports:
-      - "8301:80"  # Map to host port 8301
+      - target: 80
+        published: 8301
+        protocol: tcp
+        mode: host  # Bind directly to host port, bypassing ingress routing mesh
     logging:
       driver: "json-file"
       options:

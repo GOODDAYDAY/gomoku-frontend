@@ -10,10 +10,3 @@ services:
       - "8301:80"
     environment:
       - NODE_ENV=test
-    networks:
-      - gomoku-network
-    restart: unless-stopped
-
-networks:
-  gomoku-network:
-    external: true

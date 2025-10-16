@@ -8,7 +8,7 @@ variables:
   IMAGE_NAME: "gomoku-project/gomoku-frontend"
 
   # Swarm configuration
-  STACK_NAME: "gomoku-stack"
+  STACK_NAME: "gomoku-frontend-stack"  # Docker Swarm stack name
 
 # Stage 1: Build frontend and package as Docker image
 build-and-push:
@@ -57,15 +57,8 @@ deploy-swarm:
   script:
     - echo "Deploying to Docker Swarm cluster..."
 
-    # Check if network exists
-    - |
-      if ! docker network ls | grep -q gomoku-network; then
-        echo "Creating gomoku-network..."
-        docker network create --driver overlay gomoku-network
-      fi
-
     # Deploy or update Stack
-    - VERSION=test docker stack deploy -c docker-swarm-test.yml ${STACK_NAME} --with-registry-auth
+    - VERSION=test docker stack deploy -c docker-swarm-test.yml ${STACK_NAME}
 
     # Wait for service to start
     - sleep 10
