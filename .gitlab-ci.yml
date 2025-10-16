@@ -13,8 +13,6 @@ variables:
 # Stage 1: Build frontend and package as Docker image
 build-and-push:
   stage: test-build-and-push
-  tags:
-    - shell  # Shell Runner
   script:
     # 1. Build frontend
     - echo "========================================="
