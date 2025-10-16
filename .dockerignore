@@ -7,7 +7,6 @@ package-lock.json
 yarn.lock
 
 # Build outputs
-build
 dist
 .next
 out

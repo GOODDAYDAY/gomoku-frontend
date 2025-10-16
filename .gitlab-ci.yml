@@ -27,7 +27,7 @@ build-and-push:
     - echo "========================================="
     - echo "Step 2/4:Build Docker image"
     - echo "========================================="
-    - docker build -t ${IMAGE_NAME}:test .
+    - CI=true docker build -t ${IMAGE_NAME}:test .
     - echo "✓ Docker image build complete"
 
     # 3. Tag image
