@@ -5,22 +5,11 @@ services:
     # Image built and pushed by GitLab CI
     image: 152.42.207.145:5000/gomoku-project/gomoku-frontend:test
     deploy:
-      mode: replicated
-      replicas: 2  # Number of replicas
-      labels:
-        - "traefik.enable=true"
-        - "traefik.http.routers.gomoku-frontend.rule=Host(`test-gomoku.goodyhao.me`)"
-        - "traefik.http.services.gomoku-frontend.loadbalancer.server.port=80"
+      mode: global
     ports:
       - "8301:80"  # Map to host port 8301
-    networks:
-      - gomoku-network
     logging:
       driver: "json-file"
       options:
         max-size: "10m"
         max-file: "3"
-
-networks:
-  gomoku-network:
-    external: true  # Use existing gomoku-network from backend
