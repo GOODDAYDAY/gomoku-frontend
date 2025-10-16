@@ -65,7 +65,7 @@ deploy-swarm:
       fi
 
     # Deploy or update Stack
-    - VERSION=test docker stack deploy -c docker-swarm-test.yml gomoku-stack --with-registry-auth
+    - VERSION=test docker stack deploy -c docker-swarm-test.yml ${STACK_NAME} --with-registry-auth
 
     # Wait for service to start
     - sleep 10

@@ -4,34 +4,17 @@ services:
   gomoku-frontend:
     # Image built and pushed by GitLab CI
     image: 152.42.207.145:5000/gomoku-project/gomoku-frontend:test
-    ports:
-      - "8301:80"  # Map to host port 8301
-    networks:
-      - gomoku-network
     deploy:
       mode: replicated
       replicas: 2  # Number of replicas
-      update_config:
-        parallelism: 1  # Rolling update parallelism
-        delay: 10s      # Update delay
-        failure_action: rollback  # Rollback on failure
-      restart_policy:
-        condition: on-failure
-        delay: 5s
-        max_attempts: 3
-        window: 120s
       labels:
         - "traefik.enable=true"
         - "traefik.http.routers.gomoku-frontend.rule=Host(`test-gomoku.goodyhao.me`)"
         - "traefik.http.services.gomoku-frontend.loadbalancer.server.port=80"
-    environment:
-      - NODE_ENV=production
-    healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/"]
-      interval: 30s
-      timeout: 3s
-      retries: 3
-      start_period: 40s
+    ports:
+      - "8301:80"  # Map to host port 8301
+    networks:
+      - gomoku-network
     logging:
       driver: "json-file"
       options:
