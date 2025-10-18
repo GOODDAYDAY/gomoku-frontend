@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import SectionCard from "../components/SectionCard";
 import Navbar from "../components/Navbar";
-import StoneLayer from "../components/StoneLayer";
+import BackgroundAnimation from "../components/BackgroundAnimation";
 import { Link } from "react-router-dom";
 
 export default function Home() {
@@ -24,35 +24,30 @@ export default function Home() {
     <div className="relative flex flex-col min-h-screen w-full overflow-hidden 
       bg-[#F1F1F1] dark:bg-gradient-to-b dark:from-[#0D1B2A] dark:via-[#0A1520] dark:to-[#0C1C2C]
       text-[#2F2F2F] dark:text-gray-100 transition-colors duration-500">
-      
-      {/* 🟫 Animated Gomoku Background Grid */}
-      <div className="absolute inset-0 bg-[linear-gradient(to_right,#00000008_1px,transparent_1px),linear-gradient(to_bottom,#00000008_1px,transparent_1px)] 
-        bg-[size:40px_40px] animate-board-light 
-        dark:bg-[linear-gradient(to_right,#ffffff08_1px,transparent_1px),linear-gradient(to_bottom,#ffffff08_1px,transparent_1px)] z-0" />
 
-      {/* ⚫⚪ Random Stones */}
-      <StoneLayer count={28} intensity={12} />
+      {/* Animated background */}
+      <BackgroundAnimation stoneCount={28} intensity={12} radialOpacity={0.14} />
 
       {/* Hero Header */}
       <section className="relative z-10 w-full 
         bg-gradient-to-r from-[#003D7C] to-[#00254C] 
         dark:from-[#0C2A45] dark:to-[#001B33] 
-        text-white text-center py-10 sm:py-14 px-4 sm:px-6 shadow-md overflow-hidden">
+        text-white text-center py-6 sm:py-8 md:py-8 lg:py-10 px-4 sm:px-6 shadow-md overflow-hidden">
         
         <div className="absolute inset-0 opacity-20 bg-[radial-gradient(circle_at_center,rgba(239,124,0,0.4)_0%,transparent_60%)] animate-pulse" />
 
         {/* Navbar (responsive) */}
-        <div className="relative z-20 mb-4">
+        <div className="relative z-20 mb-2 sm:mb-3">
           <Navbar />
         </div>
 
-        <h1 className="text-4xl sm:text-5xl md:text-6xl font-extrabold mb-3 relative z-10 tracking-wide leading-snug px-2">
+        <h1 className="text-4xl sm:text-5xl md:text-6xl font-extrabold mb-1 sm:mb-2 relative z-10 tracking-wide leading-snug px-2">
           Welcome to{" "}
           <span className="text-[#EF7C00] drop-shadow-[0_2px_8px_rgba(239,124,0,0.5)]">
             GOMOKU
           </span>
         </h1>
-        <p className="text-base sm:text-lg md:text-xl font-light relative z-10 mb-6 px-3">
+        <p className="text-base sm:text-lg md:text-xl font-light relative z-10 mb-4 sm:mb-5 px-3">
           Challenge opponents and rise to the top!
         </p>
       </section>
@@ -130,7 +125,8 @@ export default function Home() {
         text-gray-600 dark:text-gray-400 
         border-t border-gray-300 dark:border-[#1E324F] 
         bg-gray-100 dark:bg-[#0A1520]/80 backdrop-blur-sm">
-        © {new Date().getFullYear()} Gomoku Multiplayer | <Link to="/credits" className="text-[#EF7C00] hover:underline">Credits</Link> | Made with ❤️ at NUS ISS
+          Made with ❤️ at NUS ISS <p></p>
+        © {new Date().getFullYear()} Gomoku Multiplayer | <Link to="/credits" className="text-[#EF7C00] hover:underline">Game Development Credits</Link>
     </footer>
     </div>
   );

@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import SectionCard from "../components/SectionCard";
 import Toggle from "../components/Toggle";
 import { useSettings } from "../context/SettingsContext";
+import BackgroundAnimation from "../components/BackgroundAnimation";
 
 export default function Settings() {
   const {
@@ -44,10 +45,13 @@ export default function Settings() {
   };
 
   return (
-    <div className="min-h-screen w-full flex flex-col items-center bg-[#F1F1F1] dark:bg-gray-900 text-[#2F2F2F] dark:text-gray-100 px-4 py-10">
-      <h1 className="text-4xl sm:text-5xl font-extrabold text-center mb-8 bg-gradient-to-r from-[#003D7C] to-[#EF7C00] bg-clip-text text-transparent">
+    <div className="relative min-h-screen w-full overflow-hidden bg-[#F1F1F1] dark:bg-gray-900 text-[#2F2F2F] dark:text-gray-100">
+      <BackgroundAnimation stoneCount={26} intensity={12} />
+
+      <div className="relative z-10 flex flex-col items-center px-4 py-10">
+        <h1 className="text-4xl sm:text-5xl font-extrabold text-center mb-8 bg-gradient-to-r from-[#003D7C] to-[#EF7C00] bg-clip-text text-transparent">
         Game Settings
-      </h1>
+        </h1>
 
       {/* AUDIO SETTINGS */}
       <SectionCard title="Audio Settings" className="mb-6 w-full max-w-2xl bg-white/90 dark:bg-gray-800 rounded-xl p-6 shadow-lg">
@@ -155,6 +159,7 @@ export default function Settings() {
           onClose={() => setActivePicker(null)}
         />
       )}
+      </div>
     </div>
   );
 }
