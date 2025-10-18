@@ -201,29 +201,73 @@ export default function GameRoom() {
                 ))}
               </div>
 
-              {/* Contained input + button (no overflow) */}
-              <form onSubmit={handleSendMessage} className="mt-3 flex gap-2 w-full">
+            {/* ✅ Chat input with centered send icon (fully aligned and contained) */}
+            <div className="mt-3 w-full overflow-hidden">
+              <form
+                onSubmit={handleSendMessage}
+                className="flex items-center w-full border rounded-lg overflow-hidden focus-within:ring-2 focus-within:ring-[#EF7C00] dark:border-gray-700"
+              >
                 <input
                   type="text"
                   placeholder="Type message..."
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
-                  className="flex-1 px-3 py-2 border rounded-lg dark:bg-gray-800 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-[#EF7C00]"
+                  className="flex-1 px-3 py-2 dark:bg-gray-800 focus:outline-none text-sm"
                 />
+
+                {/* Send Button */}
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-[#EF7C00] hover:bg-[#FFD166] text-white rounded-lg shrink-0 transition"
+                  aria-label="Send Message"
+                  className="bg-[#EF7C00] hover:bg-[#FFD166] text-white flex items-center justify-center p-2 w-10 h-10 transition-all"
                 >
-                  Send
+                  {/* Using Lucide's Send icon */}
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    className="w-5 h-5"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M22 2L11 13M22 2L15 22L11 13L2 9L22 2Z"
+                    />
+                  </svg>
                 </button>
               </form>
+            </div>
+
             </SectionCard>
+            {/* 🧩 Emotes Pane */}
+              <SectionCard
+                title="Emotes"
+                className="bg-white/90 dark:bg-[#0F2538] p-3 rounded-xl shadow-md"
+              >
+                <div className="flex flex-wrap justify-center gap-3">
+                  {["😀", "😎", "🔥", "💪", "😡", "🎉", "🤝", "😢", "🤔", "👏"].map((emoji) => (
+                    <button
+                      key={emoji}
+                      onClick={() => sendEmote(emoji)}
+                      className="text-2xl transition-transform hover:scale-125"
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-center text-gray-500 mt-2">
+                  Click to send an emote to the other player
+                </p>
+              </SectionCard>
 
             {/* Controls */}
             <SectionCard
               title="Controls"
               className="bg-white/90 dark:bg-[#0F2538] p-3 rounded-xl shadow-md"
             >
+
               <div className="flex justify-center gap-3">
                 <button
                   onClick={() => setMicOn(!micOn)}
@@ -241,35 +285,44 @@ export default function GameRoom() {
                 >
                   {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
                 </button>
-                <button
-                  onClick={() => setMenuOpen(!menuOpen)}
-                  className="p-2 bg-[#003D7C] rounded-full text-white hover:bg-[#EF7C00]"
-                >
-                  <Settings size={18} />
+              <button
+                onClick={() => setMenuOpen(!menuOpen)}
+                className={`p-2 rounded-full text-white transition-transform duration-300 ${
+                  menuOpen
+                    ? "bg-[#EF7C00] rotate-90"
+                    : "bg-[#003D7C] hover:bg-[#EF7C00]"
+                }`}
+              >
+                <Settings size={18} />
+              </button>
+              </div>
+            {/* ✅ Animated Settings Menu */}
+            <div
+              className={`transition-all duration-300 ease-in-out overflow-hidden ${
+                menuOpen ? "max-h-96 opacity-100 mt-4" : "max-h-0 opacity-0 mt-0"
+              }`}
+            >
+              <div className="p-3 border-t border-gray-300 dark:border-gray-700 space-y-2 text-sm transform transition-all duration-300">
+                <button className="w-full py-1 rounded bg-[#EF7C00]/90 text-white">
+                  🎵 Adjust Music / Sound
+                </button>
+                <button className="w-full py-1 rounded border border-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
+                  🔁 Undo Move
+                </button>
+                <button className="w-full py-1 rounded border border-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
+                  ↩️ Redo Move
+                </button>
+                <button className="w-full py-1 rounded border border-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
+                  ✋ Draw Game
+                </button>
+                <button className="w-full py-1 rounded border border-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
+                  🏳️ Surrender
+                </button>
+                <button className="w-full py-1 rounded bg-red-600 text-white">
+                  🚪 Quit Game
                 </button>
               </div>
-              {menuOpen && (
-                <div className="mt-4 p-3 border-t border-gray-300 dark:border-gray-700 space-y-2 text-sm">
-                  <button className="w-full py-1 rounded bg-[#EF7C00]/90 text-white">
-                    🎵 Adjust Music / Sound
-                  </button>
-                  <button className="w-full py-1 rounded border border-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
-                    🔁 Undo Move
-                  </button>
-                  <button className="w-full py-1 rounded border border-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
-                    ↩️ Redo Move
-                  </button>
-                  <button className="w-full py-1 rounded border border-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
-                    ✋ Draw Game
-                  </button>
-                  <button className="w-full py-1 rounded border border-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
-                    🏳️ Surrender
-                  </button>
-                  <button className="w-full py-1 rounded bg-red-600 text-white">
-                    🚪 Quit Game
-                  </button>
-                </div>
-              )}
+            </div>
             </SectionCard>
           </div>
         </div>
