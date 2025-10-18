@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import Select from "react-select";
 import countryList from "react-select-country-list";
 import BackgroundAnimation from "../components/BackgroundAnimation";
+import { authApi } from "../api/auth";
 
 export default function Signup() {
   const navigate = useNavigate();
@@ -16,11 +17,29 @@ export default function Signup() {
   const [country, setCountry] = useState({ label: "Singapore", value: "SG" });
   const options = useMemo(() => countryList().getData(), []);
 
-  const handleSignup = (e) => {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleSignup = async (e) => {
     e.preventDefault();
-    localStorage.setItem("loggedIn", "1");
-    alert("🎉 Account created successfully!");
-    navigate("/");
+    setError("");
+    setLoading(true);
+    try {
+      await authApi.registerUser({
+        email,
+        nickname,
+        password,
+        country: country?.label,
+        gender,
+      });
+      localStorage.setItem("loggedIn", "1");
+      alert("🎉 Account created successfully!");
+      navigate("/");
+    } catch (err) {
+      setError(err.message || "Registration failed");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -45,6 +64,11 @@ export default function Signup() {
         </h2>
 
         <form onSubmit={handleSignup} className="flex flex-col gap-5">
+          {error && (
+            <div className="text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 px-3 py-2 rounded">
+              {error}
+            </div>
+          )}
           {/* Nickname */}
           <div>
             <label className="text-sm font-medium mb-1 block text-gray-600 dark:text-gray-300">
@@ -148,9 +172,10 @@ export default function Signup() {
           {/* Button */}
           <button
             type="submit"
-            className="w-full bg-gradient-to-r from-[#003D7C] to-[#EF7C00] hover:from-[#EF7C00] hover:to-[#FFD166] text-white font-semibold py-2 rounded-md shadow-md hover:shadow-lg transition-all duration-300"
+            disabled={loading}
+            className="w-full bg-gradient-to-r from-[#003D7C] to-[#EF7C00] hover:from-[#EF7C00] hover:to-[#FFD166] text-white font-semibold py-2 rounded-md shadow-md hover:shadow-lg transition-all duration-300 disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            Create Account
+            {loading ? "Creating..." : "Create Account"}
           </button>
         </form>
 
