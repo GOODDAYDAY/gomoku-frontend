@@ -2,6 +2,7 @@ import React, { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import Select from "react-select";
 import countryList from "react-select-country-list";
+import BackgroundAnimation from "../components/BackgroundAnimation";
 
 export default function Signup() {
   const navigate = useNavigate();
@@ -24,9 +25,7 @@ export default function Signup() {
 
   return (
     <div className="relative min-h-screen flex flex-col items-center justify-center overflow-hidden bg-[#F1F1F1] dark:bg-[#0D1B2A] text-[#2F2F2F] dark:text-gray-100">
-      {/* 🌀 Animated Background */}
-      <div className="absolute inset-0 z-0 bg-[linear-gradient(to_right,#00000008_1px,transparent_1px),linear-gradient(to_bottom,#00000008_1px,transparent_1px)] bg-[size:40px_40px] dark:bg-[linear-gradient(to_right,#ffffff08_1px,transparent_1px),linear-gradient(to_bottom,#ffffff08_1px,transparent_1px)] animate-board-light" />
-      <div className="absolute inset-0 opacity-10 bg-[radial-gradient(circle_at_center,rgba(239,124,0,0.4)_0%,transparent_60%)]" />
+      <BackgroundAnimation stoneCount={24} intensity={10} />
 
       {/* 🟧 Header */}
       <div className="relative z-10 text-center mb-8">

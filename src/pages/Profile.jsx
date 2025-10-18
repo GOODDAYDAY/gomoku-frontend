@@ -3,6 +3,7 @@ import SectionCard from "../components/SectionCard";
 import { Edit2, Mail, Lock, Globe, User, CheckCircle } from "lucide-react";
 import Select from "react-select";
 import countryList from "react-select-country-list";
+import BackgroundAnimation from "../components/BackgroundAnimation";
 
 export default function Profile() {
   const [avatarSeed, setAvatarSeed] = useState("gomoku");
@@ -53,17 +54,20 @@ export default function Profile() {
   };
 
   return (
-    <div className="relative min-h-screen w-full flex flex-col items-center bg-[#F1F1F1] dark:bg-[#0D1B2A] text-[#2F2F2F] dark:text-gray-100 px-4 py-10 transition-colors duration-500">
-      <h1 className="text-4xl sm:text-5xl font-extrabold text-center mb-8 bg-gradient-to-r from-[#003D7C] to-[#EF7C00] bg-clip-text text-transparent">
-        My Profile
-      </h1>
+    <div className="relative min-h-screen w-full overflow-hidden bg-[#F1F1F1] dark:bg-[#0D1B2A] text-[#2F2F2F] dark:text-gray-100 transition-colors duration-500">
+      <BackgroundAnimation stoneCount={26} intensity={11} />
 
-      {/* Avatar & Level Section */}
+      <div className="relative z-10 flex flex-col items-center px-4 py-10">
+        <h1 className="text-4xl sm:text-5xl font-extrabold text-center mb-8 bg-gradient-to-r from-[#003D7C] to-[#EF7C00] bg-clip-text text-transparent">
+        My Profile
+        </h1>
+
+      {/* Avatar, Level & Stats Section */}
       <SectionCard
-        title="Avatar & Level"
+        title="Avatar, Level & Stats"
         className="w-full max-w-3xl mb-8 bg-white dark:bg-[#0F2538] shadow-lg rounded-xl p-6"
       >
-        <div className="flex flex-col sm:flex-row justify-around items-center gap-6">
+        <div className="flex flex-col sm:flex-row justify-around items-center gap-6 mb-6">
           <div className="flex flex-col items-center">
             <div className="relative w-32 h-32 rounded-full overflow-hidden border-4 border-[#EF7C00] shadow-md">
               <img
@@ -94,6 +98,14 @@ export default function Profile() {
               {xp}% XP to next level
             </p>
           </div>
+        </div>
+
+        {/* Stats inline */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
+          <Stat label="Score" value="1420" color="from-[#EF7C00] to-[#FFD166]" />
+          <Stat label="Games Played" value="120" color="from-[#003D7C] to-[#3A86FF]" />
+          <Stat label="Wins" value="68" color="from-[#1B998B] to-[#38B000]" />
+          <Stat label="Win Rate" value="56.7%" color="from-[#EF476F] to-[#FF9B1A]" />
         </div>
       </SectionCard>
 
@@ -164,18 +176,7 @@ export default function Profile() {
         />
       </SectionCard>
 
-      {/* Stats Section */}
-      <SectionCard
-        title="Player Stats"
-        className="w-full max-w-3xl mb-12 bg-white dark:bg-[#0F2538] shadow-lg rounded-xl p-6"
-      >
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
-          <Stat label="Score" value="1420" color="from-[#EF7C00] to-[#FFD166]" />
-          <Stat label="Games Played" value="120" color="from-[#003D7C] to-[#3A86FF]" />
-          <Stat label="Wins" value="68" color="from-[#1B998B] to-[#38B000]" />
-          <Stat label="Win Rate" value="56.7%" color="from-[#EF476F] to-[#FF9B1A]" />
-        </div>
-      </SectionCard>
+      {/* Stats moved inside Avatar & Level section */}
 
       {/* Save Changes Button */}
       <button
@@ -191,6 +192,7 @@ export default function Profile() {
           <CheckCircle size={18} /> Changes saved successfully!
         </div>
       )}
+      </div>
     </div>
   );
 }
