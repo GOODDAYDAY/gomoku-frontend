@@ -1,6 +1,7 @@
 import React from "react";
 import SectionCard from "../components/SectionCard";
 import { Linkedin } from "lucide-react"; // LinkedIn icon
+import BackgroundAnimation from "../components/BackgroundAnimation";
 
 export default function Credits() {
   const developers = [
@@ -10,7 +11,7 @@ export default function Credits() {
       contribution:
         "Designed and implemented the React + Tailwind PWA interface, integrated theming, animations, and responsive layout.",
       img: "/images/shashank.png",
-      linkedin: "https://www.linkedin.com/in/shashankbagda",
+      linkedin: "https://www.linkedin.com/in/shashank-bagda/",
     },
     {
       name: "Hao Tian",
@@ -18,7 +19,7 @@ export default function Credits() {
       contribution:
         "Set up GitLab CI/CD pipelines, Docker containerization, and deployment automation.",
       img: "/images/haotian.jpg",
-      linkedin: "https://www.linkedin.com/in/haotian",
+      linkedin: "https://www.linkedin.com/in/tian-hao-898b35383/",
     },
     {
       name: "Li Yuanxing",
@@ -26,7 +27,7 @@ export default function Credits() {
       contribution:
         "Developed the Java-based backend for lobby and matchmaking services, including WebSocket integrations.",
       img: "/images/liyuanxing.png",
-      linkedin: "https://www.linkedin.com/in/liyuanxing",
+      linkedin: "https://www.linkedin.com/in/yuanxing-li-752811385/",
     },
     {
       name: "Cheng Muqin",
@@ -34,7 +35,7 @@ export default function Credits() {
       contribution:
         "Implemented player statistics, leaderboard APIs, and database performance optimization.",
       img: "/images/muqin.png",
-      linkedin: "https://www.linkedin.com/in/chengmuqin",
+      linkedin: "https://www.linkedin.com/in/muqin-cheng-23645a382/",
     },
     {
       name: "Ding Zuhao",
@@ -42,12 +43,15 @@ export default function Credits() {
       contribution:
         "Built the authentication and registration APIs with Spring Boot and database integration.",
       img: "/images/dingzuhao.jpg",
-      linkedin: "https://www.linkedin.com/in/dingzuhao",
+      linkedin: "https://www.linkedin.com/in/zuhao-ding-471572381/",
     },
   ];
 
   return (
-    <div className="min-h-screen w-full flex flex-col items-center bg-[#F1F1F1] dark:bg-[#0D1B2A] text-[#2F2F2F] dark:text-gray-100 px-4 py-10">
+    <div className="relative min-h-screen w-full overflow-hidden bg-[#F1F1F1] dark:bg-[#0D1B2A] text-[#2F2F2F] dark:text-gray-100">
+      <BackgroundAnimation stoneCount={24} intensity={10} />
+
+      <div className="relative z-10 flex flex-col items-center px-4 py-10">
       {/* 🏫 NUS ISS Logo */}
       <div className="flex justify-center items-center mb-6">
         <img
@@ -210,6 +214,7 @@ export default function Credits() {
         <br />
         Made with ❤️ at NUS ISS
       </footer>
+      </div>
     </div>
   );
 }

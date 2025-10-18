@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import SectionCard from "../components/SectionCard";
 import { Link } from "react-router-dom";
 import { Trophy, Medal, Star } from "lucide-react";
+import BackgroundAnimation from "../components/BackgroundAnimation";
 
 const top3 = [
   { name: "Alice", score: 1890 },
@@ -31,16 +32,19 @@ export default function Leaderboard() {
   }, []);
 
   return (
-    <div className="relative min-h-screen w-full flex flex-col items-center bg-[#F1F1F1] dark:bg-[#0D1B2A] text-[#2F2F2F] dark:text-gray-100 px-4 py-10 overflow-hidden">
+    <div className="relative min-h-screen w-full overflow-hidden bg-[#F1F1F1] dark:bg-[#0D1B2A] text-[#2F2F2F] dark:text-gray-100">
+      <BackgroundAnimation stoneCount={28} intensity={12} />
       {showConfetti && <ConfettiEffect />}
 
-      {/* Header */}
-      <h1 className="text-4xl sm:text-5xl font-extrabold text-center mb-6 bg-gradient-to-r from-[#003D7C] to-[#EF7C00] bg-clip-text text-transparent">
-        Leaderboard
-      </h1>
-      <p className="text-gray-600 dark:text-gray-400 mb-8 text-center text-sm sm:text-base">
-        Track your rank and compete for the top spot!
-      </p>
+      <div className="relative z-10 flex flex-col items-center px-4 py-10">
+
+        {/* Header */}
+        <h1 className="text-4xl sm:text-5xl font-extrabold text-center mb-6 bg-gradient-to-r from-[#003D7C] to-[#EF7C00] bg-clip-text text-transparent">
+          Leaderboard
+        </h1>
+        <p className="text-gray-600 dark:text-gray-400 mb-8 text-center text-sm sm:text-base">
+          Track your rank and compete for the top spot!
+        </p>
 
       {/* Category Tabs */}
       <div className="flex flex-wrap justify-center gap-3 mb-8">
@@ -96,6 +100,21 @@ export default function Leaderboard() {
         </div>
       </SectionCard>
 
+      {/* 🧍 Player Rank Bar (between podium and table) */}
+      <footer className="w-full max-w-5xl bg-gradient-to-r from-[#003D7C] to-[#002B5C] dark:from-[#0F2538] dark:to-[#0C1B2C] text-white px-6 py-3 flex flex-col sm:flex-row items-center justify-between shadow-lg rounded-xl my-6">
+        <div className="flex items-center gap-2 text-sm sm:text-base">
+          <span className="font-semibold text-[#FFD166]">Your Rank:</span>
+          <span className="font-bold text-white">#17</span>
+          <span className="text-gray-200 text-sm">/ 1000 Players</span>
+        </div>
+
+        <div className="flex items-center gap-3 mt-2 sm:mt-0">
+          <span className="font-semibold text-[#FFD166]">Score:</span>
+          <span className="font-bold text-white">1420</span>
+          <span className="ml-4 text-sm text-gray-300">Player: Shashank</span>
+        </div>
+      </footer>
+
       {/* 🪶 Top 50 Table */}
       <SectionCard
         title={`Top 50 - ${category}`}
@@ -145,21 +164,7 @@ export default function Leaderboard() {
         </div>
       </SectionCard>
 
-      {/* 🧍 Fixed Player Rank Footer */}
-      <footer className="fixed bottom-0 left-0 w-full bg-gradient-to-r from-[#003D7C] to-[#002B5C] dark:from-[#0F2538] dark:to-[#0C1B2C] text-white px-6 py-3 flex flex-col sm:flex-row items-center justify-between shadow-lg z-50">
-        <div className="flex items-center gap-2 text-sm sm:text-base">
-          <span className="font-semibold text-[#FFD166]">Your Rank:</span>
-          <span className="font-bold text-white">#17</span>
-          <span className="text-gray-200 text-sm">/ 1000 Players</span>
-        </div>
-
-        <div className="flex items-center gap-3 mt-2 sm:mt-0">
-          <span className="font-semibold text-[#FFD166]">Score:</span>
-          <span className="font-bold text-white">1420</span>
-          <span className="ml-4 text-sm text-gray-300">Player: Shashank</span>
-        </div>
-      </footer>
-
+      </div>
     </div>
   );
 }
