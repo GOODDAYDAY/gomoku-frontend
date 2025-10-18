@@ -5,17 +5,19 @@ import BackgroundAnimation from "../components/BackgroundAnimation";
 import { Volume2, VolumeX, Mic, MicOff, Settings } from "lucide-react";
 
 export default function GameRoom() {
-  const { boardColor, blackStone, whiteStone, sound, music } = useSettings();
+  const { boardColor, blackStone, whiteStone, sound } = useSettings();
 
   // === Board math: EXACT 15×15 intersections ===
-  const INTERSECTIONS = 15;                 // number of intersection points per side
-  const STEPS = INTERSECTIONS - 1;          // gaps between intersections (14)
-  const STEP_PCT = 100 / STEPS;             // % distance between two adjacent intersections
-  const EDGE_PADDING_PCT = STEP_PCT / 2;    // padding so edge stones are not clipped
-  const HITBOX_PCT = STEP_PCT;              // square click/hover area centered at a node
+  const INTERSECTIONS = 15;
+  const STEPS = INTERSECTIONS - 1;
+  const STEP_PCT = 100 / STEPS;
+  const EDGE_PADDING_PCT = STEP_PCT / 2;
+  const HITBOX_PCT = STEP_PCT;
 
   const [board, setBoard] = useState(
-    Array(INTERSECTIONS).fill().map(() => Array(INTERSECTIONS).fill(null))
+    Array(INTERSECTIONS)
+      .fill()
+      .map(() => Array(INTERSECTIONS).fill(null))
   );
   const [currentPlayer, setCurrentPlayer] = useState("black");
   const [hoverCell, setHoverCell] = useState(null);
@@ -31,18 +33,7 @@ export default function GameRoom() {
   const [timerWhite, setTimerWhite] = useState(30);
   const timerRef = useRef();
 
-  // 🎵 Background music
-  useEffect(() => {
-    const audio = new Audio("/sounds/bgm/TakeOff.mp3");
-    if (music) {
-      audio.loop = true;
-      audio.volume = 0.4;
-      audio.play().catch(() => {});
-    }
-    return () => audio.pause();
-  }, [music]);
-
-  // ⏱ Timers
+  // Timer logic
   useEffect(() => {
     timerRef.current = setInterval(() => {
       if (currentPlayer === "black") setTimerBlack((t) => (t > 0 ? t - 1 : 0));
@@ -60,7 +51,6 @@ export default function GameRoom() {
     if (sound && !isMuted) new Audio("/sounds/place.wav").play();
   };
 
-  // Chat
   const handleSendMessage = (e) => {
     e.preventDefault();
     if (input.trim()) {
@@ -75,153 +65,219 @@ export default function GameRoom() {
   };
 
   return (
-    <div className="relative min-h-screen w-full overflow-hidden bg-[#F1F1F1] dark:bg-[#0D1B2A] text-[#2F2F2F] dark:text-gray-100">
+    <div className="relative min-h-screen w-full bg-[#F1F1F1] dark:bg-[#0D1B2A] text-gray-900 dark:text-gray-100 overflow-hidden">
       <BackgroundAnimation stoneCount={30} intensity={14} />
 
-      <div className="relative z-10 flex flex-col items-center px-4 py-8">
-        <h1 className="text-4xl font-extrabold mb-4 bg-gradient-to-r from-[#003D7C] to-[#EF7C00] bg-clip-text text-transparent">
+      <div className="relative z-10 flex flex-col items-center pb-6">
+        <h1 className="text-3xl sm:text-4xl font-extrabold my-4 bg-gradient-to-r from-[#003D7C] to-[#EF7C00] bg-clip-text text-transparent">
           Game Room
         </h1>
 
-        <div className="flex flex-col md:flex-row gap-6 w-full max-w-6xl">
-          {/* 🎯 Game Board */}
-          <SectionCard
-            title="Gomoku Board"
-            className="flex-1 bg-white/90 dark:bg-[#0F2538] p-4 rounded-xl shadow-lg relative flex flex-col items-center"
-          >
-            {/* Outer wrapper: padding keeps edge intersections inside, so stones never clip */}
-            <div
-              className="relative aspect-square w-full max-w-[600px] rounded-lg shadow-inner border-2 dark:border-gray-700"
-              style={{ padding: `${EDGE_PADDING_PCT}%`, backgroundColor: boardColor }}
+        {/* === Controls Bar (Sticky) === */}
+        <div className="sticky top-0 z-20 w-full bg-white/80 dark:bg-[#0F2538]/80 backdrop-blur rounded-b-xl shadow-sm p-2 sm:p-3 flex flex-col sm:flex-row justify-center items-center gap-2 sm:gap-4">
+          {/* Basic Control Buttons */}
+          <div className="flex justify-center items-center gap-2 sm:gap-3">
+            <button
+              onClick={() => setMicOn(!micOn)}
+              className={`p-2 sm:p-2.5 rounded-full transition ${
+                micOn ? "bg-[#EF7C00]" : "bg-gray-300 dark:bg-gray-700"
+              }`}
             >
-              {/* Inner grid with 15×15 intersections -> 15 lines each way */}
+              {micOn ? <Mic size={18} /> : <MicOff size={18} />}
+            </button>
+
+            <button
+              onClick={() => setIsMuted(!isMuted)}
+              className={`p-2 sm:p-2.5 rounded-full transition ${
+                isMuted ? "bg-gray-300 dark:bg-gray-700" : "bg-[#EF7C00]"
+              }`}
+            >
+              {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+            </button>
+
+            <button
+              onClick={() => setMenuOpen(!menuOpen)}
+              className={`p-2 sm:p-2.5 rounded-full text-white transition-transform duration-300 ${
+                menuOpen
+                  ? "bg-[#EF7C00] rotate-90"
+                  : "bg-[#003D7C] hover:bg-[#EF7C00]"
+              }`}
+            >
+              <Settings size={18} />
+            </button>
+          </div>
+
+          {/* Responsive Controls Menu */}
+          <div
+            className={`transition-all duration-300 ease-in-out overflow-hidden w-full sm:w-auto ${
+              menuOpen
+                ? "opacity-100 max-h-40 mt-2 sm:mt-0"
+                : "opacity-0 max-h-0 mt-0 pointer-events-none"
+            }`}
+          >
+            {menuOpen && (
               <div
-                className="absolute inset-0"
-                style={{
-                  backgroundImage:
-                    "linear-gradient(to right, rgba(0,0,0,0.15) 1px, transparent 1px), linear-gradient(to bottom, rgba(0,0,0,0.15) 1px, transparent 1px)",
-                  backgroundSize: `calc(100% / ${STEPS}) calc(100% / ${STEPS})`,
-                }}
+                className="
+                  flex flex-wrap justify-center sm:justify-start gap-2 sm:gap-3
+                  px-2 py-2 sm:py-1 border-t sm:border-t-0 sm:border-l
+                  border-gray-300 dark:border-gray-700
+                  text-xs sm:text-sm
+                "
               >
-                {/* Intersections: place nodes at exact centers */}
-                {board.map((row, rIdx) =>
-                  row.map((cell, cIdx) => {
-                    const left = (cIdx / STEPS) * 100; // 0..100%
-                    const top = (rIdx / STEPS) * 100;  // 0..100%
-                    const isHovered =
-                      hoverCell && hoverCell[0] === rIdx && hoverCell[1] === cIdx;
-
-                    return (
-                      <div
-                        key={`${rIdx}-${cIdx}`}
-                        onClick={() => handleMove(rIdx, cIdx)}
-                        onMouseEnter={() => setHoverCell([rIdx, cIdx])}
-                        onMouseLeave={() => setHoverCell(null)}
-                        className="absolute flex items-center justify-center cursor-pointer"
-                        style={{
-                          left: `${left}%`,
-                          top: `${top}%`,
-                          width: `${HITBOX_PCT}%`,
-                          height: `${HITBOX_PCT}%`,
-                          transform: "translate(-50%, -50%)", // <-- centers the hitbox on the intersection
-                        }}
-                      >
-                        {/* Optional hover preview (kept subtle; remove if not needed) */}
-                        {!cell && isHovered && (
-                          <div
-                            className={`rounded-full opacity-50 ${
-                              currentPlayer === "black"
-                                ? "bg-black"
-                                : "bg-white border border-gray-300"
-                            }`}
-                            style={{ width: "70%", height: "70%" }}
-                          />
-                        )}
-
-                        {/* Placed stone – perfectly centered */}
-                        {cell && (
-                          <div
-                            className={`rounded-full ${
-                              cell === "black" ? "bg-black" : "bg-white"
-                            }`}
-                            style={{
-                              width: "70%",
-                              height: "70%",
-                              boxShadow:
-                                cell === "black"
-                                  ? `0 0 10px ${blackStone}`
-                                  : `0 0 10px ${whiteStone}`,
-                              border:
-                                cell === "white"
-                                  ? "2px solid rgba(0,0,0,0.1)"
-                                  : "none",
-                            }}
-                          />
-                        )}
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-
-            {/* 🕒 Timers */}
-            <div className="flex justify-between mt-5 text-sm sm:text-base font-semibold w-full max-w-[600px]">
-              <span className="text-[#003D7C] dark:text-[#FFD166]">
-                ⚫ Black Timer: {timerBlack}s
-              </span>
-              <span className="text-[#EF7C00]">⚪ White Timer: {timerWhite}s</span>
-            </div>
-
-            {/* 🎭 Emote Animation */}
-            {emote && (
-              <div className="absolute inset-0 flex justify-center items-center text-6xl animate-bounce">
-                {emote}
+                {[
+                  { text: "Undo", icon: "🔁" },
+                  { text: "Redo", icon: "↩️" },
+                  { text: "Draw", icon: "✋" },
+                  { text: "Surrender", icon: "🏳️" },
+                  { text: "Quit", icon: "🚪" },
+                ].map((b, i) => (
+                  <button
+                    key={i}
+                    className="
+                      flex items-center justify-center gap-1 px-3 py-1.5
+                      bg-white/80 dark:bg-gray-800/70 border border-gray-400 rounded
+                      transition hover:border-[#EF7C00] hover:shadow-sm
+                      w-[45%] sm:w-auto text-center
+                    "
+                  >
+                    <span>{b.icon}</span>
+                    <span className="whitespace-nowrap">{b.text}</span>
+                  </button>
+                ))}
               </div>
             )}
-          </SectionCard>
+          </div>
+        </div>
 
-          {/* 💬 Right Pane (Chat, Emotes, Controls) */}
-          <div className="w-full md:w-80 flex flex-col gap-4">
+        {/* === Main Content === */}
+        <div className="flex flex-col lg:flex-row gap-6 w-full max-w-6xl mt-6 px-3">
+          {/* Game Board */}
+          <div className="flex-1 flex flex-col items-center">
+            <SectionCard className="w-full bg-white/90 dark:bg-[#0F2538] p-3 sm:p-4 rounded-xl shadow-md flex flex-col items-center">
+              <div
+                className="relative aspect-square w-full max-w-[600px] rounded-lg shadow-inner border-2 dark:border-gray-700"
+                style={{
+                  padding: `${EDGE_PADDING_PCT}%`,
+                  backgroundColor: boardColor,
+                }}
+              >
+                <div
+                  className="absolute inset-0"
+                  style={{
+                    backgroundImage:
+                      "linear-gradient(to right, rgba(0,0,0,0.15) 1px, transparent 1px), linear-gradient(to bottom, rgba(0,0,0,0.15) 1px, transparent 1px)",
+                    backgroundSize: `calc(100% / ${STEPS}) calc(100% / ${STEPS})`,
+                  }}
+                >
+                  {board.map((row, rIdx) =>
+                    row.map((cell, cIdx) => {
+                      const left = (cIdx / STEPS) * 100;
+                      const top = (rIdx / STEPS) * 100;
+                      const isHovered =
+                        hoverCell &&
+                        hoverCell[0] === rIdx &&
+                        hoverCell[1] === cIdx;
+                      return (
+                        <div
+                          key={`${rIdx}-${cIdx}`}
+                          onClick={() => handleMove(rIdx, cIdx)}
+                          onMouseEnter={() => setHoverCell([rIdx, cIdx])}
+                          onMouseLeave={() => setHoverCell(null)}
+                          className="absolute flex items-center justify-center cursor-pointer"
+                          style={{
+                            left: `${left}%`,
+                            top: `${top}%`,
+                            width: `${HITBOX_PCT}%`,
+                            height: `${HITBOX_PCT}%`,
+                            transform: "translate(-50%, -50%)",
+                          }}
+                        >
+                          {!cell && isHovered && (
+                            <div
+                              className={`rounded-full opacity-50 ${
+                                currentPlayer === "black"
+                                  ? "bg-black"
+                                  : "bg-white border border-gray-300"
+                              }`}
+                              style={{ width: "70%", height: "70%" }}
+                            />
+                          )}
+                          {cell && (
+                            <div
+                              className={`rounded-full ${
+                                cell === "black" ? "bg-black" : "bg-white"
+                              }`}
+                              style={{
+                                width: "70%",
+                                height: "70%",
+                                boxShadow:
+                                  cell === "black"
+                                    ? `0 0 10px ${blackStone}`
+                                    : `0 0 10px ${whiteStone}`,
+                                border:
+                                  cell === "white"
+                                    ? "2px solid rgba(0,0,0,0.1)"
+                                    : "none",
+                              }}
+                            />
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              {/* Timers */}
+              <div className="flex justify-between mt-3 w-full max-w-[600px] text-sm sm:text-base font-semibold">
+                <span className="text-[#003D7C] dark:text-[#FFD166]">
+                  ⚫ Black: {timerBlack}s
+                </span>
+                <span className="text-[#EF7C00]">⚪ White: {timerWhite}s</span>
+              </div>
+
+              {emote && (
+                <div className="absolute inset-0 flex justify-center items-center text-6xl animate-bounce">
+                  {emote}
+                </div>
+              )}
+            </SectionCard>
+          </div>
+
+          {/* Sidebar: Chat + Emotes */}
+          <div className="w-full lg:w-[320px] flex flex-col gap-4">
             {/* Chat */}
-            <SectionCard
-              title="Chat"
-              className="flex flex-col flex-grow bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-4"
-            >
-              <div className="flex-1 overflow-y-auto h-60 border-b border-gray-300 dark:border-gray-700 pb-2">
+            <SectionCard className="flex flex-col bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-3 sm:p-4 h-[340px]">
+              <h2 className="text-lg font-semibold mb-2">Chat</h2>
+              <div className="flex-1 overflow-y-auto border-b border-gray-300 dark:border-gray-700 pb-2">
                 {messages.map((m, idx) => (
                   <p
                     key={idx}
                     className={`text-sm my-1 ${
-                      m.sender === "black" ? "text-[#003D7C]" : "text-[#EF7C00]"
+                      m.sender === "black"
+                        ? "text-[#003D7C]"
+                        : "text-[#EF7C00]"
                     }`}
                   >
                     {m.sender}: {m.text}
                   </p>
                 ))}
               </div>
-
-            {/* ✅ Chat input with centered send icon (fully aligned and contained) */}
-            <div className="mt-3 w-full overflow-hidden">
               <form
                 onSubmit={handleSendMessage}
-                className="flex items-center w-full border rounded-lg overflow-hidden focus-within:ring-2 focus-within:ring-[#EF7C00] dark:border-gray-700"
+                className="mt-2 flex border rounded-lg overflow-hidden focus-within:ring-1 focus-within:ring-[#EF7C00]"
               >
                 <input
                   type="text"
-                  placeholder="Type message..."
+                  placeholder="Type..."
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
-                  className="flex-1 px-3 py-2 dark:bg-gray-800 focus:outline-none text-sm"
+                  className="flex-1 px-2 py-1 text-sm dark:bg-gray-800 focus:outline-none"
                 />
-
-                {/* Send Button */}
                 <button
                   type="submit"
-                  aria-label="Send Message"
-                  className="bg-[#EF7C00] hover:bg-[#FFD166] text-white flex items-center justify-center p-2 w-10 h-10 transition-all"
+                  className="bg-[#EF7C00] text-white flex items-center justify-center w-10 hover:bg-[#FFD166]"
                 >
-                  {/* Using Lucide's Send icon */}
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
                     className="w-5 h-5"
@@ -238,16 +294,14 @@ export default function GameRoom() {
                   </svg>
                 </button>
               </form>
-            </div>
-
             </SectionCard>
-            {/* 🧩 Emotes Pane */}
-              <SectionCard
-                title="Emotes"
-                className="bg-white/90 dark:bg-[#0F2538] p-3 rounded-xl shadow-md"
-              >
-                <div className="flex flex-wrap justify-center gap-3">
-                  {["😀", "😎", "🔥", "💪", "😡", "🎉", "🤝", "😢", "🤔", "👏"].map((emoji) => (
+
+            {/* Emotes */}
+            <SectionCard className="bg-white/90 dark:bg-[#0F2538] p-3 rounded-xl shadow-md">
+              <h2 className="text-lg font-semibold mb-2">Emotes</h2>
+              <div className="flex flex-wrap justify-center gap-3">
+                {["😀", "😎", "🔥", "💪", "😡", "🎉", "🤝", "😢", "🤔", "👏"].map(
+                  (emoji) => (
                     <button
                       key={emoji}
                       onClick={() => sendEmote(emoji)}
@@ -255,74 +309,9 @@ export default function GameRoom() {
                     >
                       {emoji}
                     </button>
-                  ))}
-                </div>
-                <p className="text-xs text-center text-gray-500 mt-2">
-                  Click to send an emote to the other player
-                </p>
-              </SectionCard>
-
-            {/* Controls */}
-            <SectionCard
-              title="Controls"
-              className="bg-white/90 dark:bg-[#0F2538] p-3 rounded-xl shadow-md"
-            >
-
-              <div className="flex justify-center gap-3">
-                <button
-                  onClick={() => setMicOn(!micOn)}
-                  className={`p-2 rounded-full ${
-                    micOn ? "bg-[#EF7C00]" : "bg-gray-300 dark:bg-gray-700"
-                  }`}
-                >
-                  {micOn ? <Mic size={18} /> : <MicOff size={18} />}
-                </button>
-                <button
-                  onClick={() => setIsMuted(!isMuted)}
-                  className={`p-2 rounded-full ${
-                    isMuted ? "bg-gray-300 dark:bg-gray-700" : "bg-[#EF7C00]"
-                  }`}
-                >
-                  {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-                </button>
-              <button
-                onClick={() => setMenuOpen(!menuOpen)}
-                className={`p-2 rounded-full text-white transition-transform duration-300 ${
-                  menuOpen
-                    ? "bg-[#EF7C00] rotate-90"
-                    : "bg-[#003D7C] hover:bg-[#EF7C00]"
-                }`}
-              >
-                <Settings size={18} />
-              </button>
+                  )
+                )}
               </div>
-            {/* ✅ Animated Settings Menu */}
-            <div
-              className={`transition-all duration-300 ease-in-out overflow-hidden ${
-                menuOpen ? "max-h-96 opacity-100 mt-4" : "max-h-0 opacity-0 mt-0"
-              }`}
-            >
-              <div className="p-3 border-t border-gray-300 dark:border-gray-700 space-y-2 text-sm transform transition-all duration-300">
-                <button className="w-full py-1 rounded bg-[#EF7C00]/90 text-white">
-                  🎵 Adjust Music / Sound
-                </button>
-                <button className="w-full py-1 rounded border border-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
-                  🔁 Undo Move
-                </button>
-                <button className="w-full py-1 rounded border border-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
-                  ↩️ Redo Move
-                </button>
-                <button className="w-full py-1 rounded border border-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
-                  ✋ Draw Game
-                </button>
-                <button className="w-full py-1 rounded border border-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
-                  🏳️ Surrender
-                </button>
-                <button className="w-full py-1 rounded bg-red-600 text-white">
-                  🚪 Quit Game
-                </button>
-              </div>
-            </div>
             </SectionCard>
           </div>
         </div>
