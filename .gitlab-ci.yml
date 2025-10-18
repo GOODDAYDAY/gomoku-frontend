@@ -1,0 +1,80 @@
+stages:
+  - test-build-and-push
+  - test-deploy
+
+variables:
+  # Docker image configuration
+  DOCKER_REGISTRY: "152.42.207.145:5000"  # Image registry address
+  IMAGE_NAME: "gomoku-project/gomoku-frontend"
+
+  # Swarm configuration
+  STACK_NAME: "gomoku-frontend-stack"  # Docker Swarm stack name
+
+# Stage 1: Build frontend and package as Docker image
+build-and-push:
+  stage: test-build-and-push
+  script:
+    # 1. Build frontend
+    - echo "========================================="
+    - echo "Step 1/4:Build frontend application"
+    - echo "========================================="
+    - npm install
+    - CI=false npm run build
+    - echo "✓ Frontend build complete, static files in build/ directory"
+
+    # 2. Build Docker image
+    - echo ""
+    - echo "========================================="
+    - echo "Step 2/4:Build Docker image"
+    - echo "========================================="
+    - CI=true docker build -t ${IMAGE_NAME}:test .
+    - echo "✓ Docker image build complete"
+
+    # 3. Tag image
+    - echo ""
+    - echo "========================================="
+    - echo "Step 3/4:Tag image"
+    - echo "========================================="
+    - docker tag ${IMAGE_NAME}:test ${DOCKER_REGISTRY}/${IMAGE_NAME}:test
+    - echo "✓ Image tagging complete"
+
+    # 4. Push image to registry
+    - echo ""
+    - echo "========================================="
+    - echo "Step 4/4:Push image to registry"
+    - echo "========================================="
+    - docker push ${DOCKER_REGISTRY}/${IMAGE_NAME}:test
+    - echo "✓ Image push complete:${DOCKER_REGISTRY}/${IMAGE_NAME}:test"
+  after_script:
+    # Clean up local images to save space (optional)
+    - docker image prune -f
+  only:
+    - test
+
+# Stage 2: Deploy to Docker Swarm
+deploy-swarm:
+  stage: test-deploy
+  script:
+    - echo "Deploying to Docker Swarm cluster..."
+
+    # Deploy or update Stack
+    - VERSION=test docker stack deploy -c docker-swarm-test.yml ${STACK_NAME}
+
+    # Wait for service to start
+    - sleep 10
+
+    # Check service status
+    - echo ""
+    - echo "========================================="
+    - echo "Service Deployment Status"
+    - echo "========================================="
+    - docker stack services ${STACK_NAME}
+    - docker service ps ${STACK_NAME}_gomoku-frontend
+
+    - echo ""
+    - echo "✓ Deployment complete!"
+  environment:
+    name: test
+    url: https://test-gomoku.goodyhao.me
+  only:
+    - test
