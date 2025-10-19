@@ -1,6 +1,15 @@
 // Simple API client using fetch
-// Hard-coded API base per deployment requirement
-const API_BASE = "http://test-api-gomoku.goodyhao.me";
+// Environment-based API endpoint configuration
+const API_ENDPOINTS = {
+  // Local development with backend gateway
+  development: "http://localhost:8083",
+  // Test environment
+  test: "https://test-api-gomoku.goodyhao.me",
+  // Production environment
+  production: "https://api-gomoku.goodyhao.me",
+};
+
+const API_BASE = API_ENDPOINTS[process.env.REACT_APP_ENV || process.env.NODE_ENV] || API_ENDPOINTS.development;
 
 async function request(path, { method = "GET", headers = {}, body } = {}) {
   const res = await fetch(`${API_BASE}${path}`, {
@@ -26,10 +35,18 @@ async function request(path, { method = "GET", headers = {}, body } = {}) {
   }
 
   // Backend wraps with { success, errorCode, errorMsg, data }
-  if (typeof data === "object" && data && ("success" in data)) {
-    if (data.success) return data;
-    const err = new Error(data.errorMsg || "Request failed");
+  if (typeof data === "object" && data && ("success" in data || "errorCode" in data)) {
+    // Success only if success=true AND errorCode=0 (or errorCode is not present)
+    const isSuccess = data.success && (data.errorCode === 0 || data.errorCode === undefined);
+
+    if (isSuccess) {
+      return data;
+    }
+
+    // Handle error response
+    const err = new Error(data.errorMsg || data.errorCode || "Request failed");
     err.status = 200;
+    err.errorCode = data.errorCode;
     err.data = data;
     throw err;
   }
