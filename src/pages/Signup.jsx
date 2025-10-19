@@ -25,9 +25,17 @@ export default function Signup() {
     setError("");
     setLoading(true);
     try {
+      const trimmedNick = nickname.trim();
+      const trimmedEmail = email.trim();
+      if (!trimmedNick) {
+        throw new Error("Nickname/Username cannot be empty");
+      }
+      if (!trimmedEmail) {
+        throw new Error("Email cannot be empty");
+      }
       await authApi.registerUser({
-        email,
-        nickname,
+        email: trimmedEmail,
+        nickname: trimmedNick,
         password,
         country: country?.label,
         gender,
