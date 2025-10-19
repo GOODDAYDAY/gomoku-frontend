@@ -17,6 +17,7 @@ import Profile from "./pages/Profile";
 import GameRoom from "./pages/GameRoom";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
+import ResetPassword from "./pages/ResetPassword";
 import Credits from "./pages/Credits";
 
 export default function App() {
@@ -136,6 +137,14 @@ function AppContent() {
                     element={
                       <PageTransition>
                         <Signup />
+                      </PageTransition>
+                    }
+                  />
+                  <Route
+                    path="/reset-password"
+                    element={
+                      <PageTransition>
+                        <ResetPassword />
                       </PageTransition>
                     }
                   />

@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 import SectionCard from "../components/SectionCard";
 import { Edit2, Mail, Lock, Globe, User, CheckCircle } from "lucide-react";
 import Select from "react-select";
@@ -6,6 +7,7 @@ import countryList from "react-select-country-list";
 import BackgroundAnimation from "../components/BackgroundAnimation";
 
 export default function Profile() {
+  const navigate = useNavigate();
   const [avatarSeed, setAvatarSeed] = useState("gomoku");
   const [nickname, setNickname] = useState("Shashank");
   const [username] = useState("gomoku_user_1247");
@@ -160,20 +162,16 @@ export default function Profile() {
         title="Change Password"
         className="w-full max-w-3xl mb-8 bg-white dark:bg-[#0F2538] shadow-lg rounded-xl p-6"
       >
-        <InputField
-          icon={<Lock size={16} />}
-          label="New Password"
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-        <OtpBlock
-          otp={passOtp}
-          setOtp={setPassOtp}
-          otpSent={passOtpSent}
-          sendOtp={() => sendOtp("pass")}
-          verifyOtp={() => verifyOtp("pass")}
-        />
+        <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+          To change your password, you'll need to verify your email with a verification code for security.
+        </p>
+        <button
+          onClick={() => navigate("/reset-password", { state: { email } })}
+          className="flex items-center gap-2 px-4 py-2 rounded-md bg-gradient-to-r from-[#003D7C] to-[#004C99] hover:from-[#EF7C00] hover:to-[#FF9B1A] text-white font-semibold shadow-md transition-all"
+        >
+          <Lock size={16} />
+          Change Password
+        </button>
       </SectionCard>
 
       {/* Stats moved inside Avatar & Level section */}
