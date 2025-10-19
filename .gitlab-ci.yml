@@ -19,7 +19,7 @@ build-and-push:
     - echo "Step 1/4:Build frontend application"
     - echo "========================================="
     - npm install
-    - CI=false npm run build
+    - CI=false npm run build:test
     - echo "✓ Frontend build complete, static files in build/ directory"
 
     # 2. Build Docker image
