@@ -1,17 +1,37 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import BackgroundAnimation from "../components/BackgroundAnimation";
+import { authApi } from "../api/auth";
 
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const navigate = useNavigate();
 
-  const handleLogin = (e) => {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleLogin = async (e) => {
     e.preventDefault();
-    localStorage.setItem("loggedIn", "1");
-    alert("✅ Login successful!");
-    navigate("/");
+    setError("");
+    setLoading(true);
+    try {
+      const result = await authApi.loginUser({ email, password });
+      const data = result?.data || result;
+      if (data?.userId) {
+        localStorage.setItem("userId", String(data.userId));
+      }
+      if (data?.token) {
+        localStorage.setItem("token", data.token);
+      }
+      localStorage.setItem("loggedIn", "1");
+      alert("✅ Login successful!");
+      navigate("/");
+    } catch (err) {
+      setError(err.message || "Login failed");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -36,6 +56,11 @@ export default function Login() {
         </h2>
 
         <form onSubmit={handleLogin} className="flex flex-col gap-5">
+          {error && (
+            <div className="text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 px-3 py-2 rounded">
+              {error}
+            </div>
+          )}
           {/* Email */}
           <div>
             <label className="text-sm font-medium mb-1 block text-gray-600 dark:text-gray-300">
@@ -80,9 +105,10 @@ export default function Login() {
           {/* Sign In Button */}
           <button
             type="submit"
-            className="w-full bg-gradient-to-r from-[#003D7C] to-[#EF7C00] hover:from-[#EF7C00] hover:to-[#FFD166] text-white font-semibold py-2 rounded-md shadow-md hover:shadow-lg transition-all duration-300"
+            disabled={loading}
+            className="w-full bg-gradient-to-r from-[#003D7C] to-[#EF7C00] hover:from-[#EF7C00] hover:to-[#FFD166] text-white font-semibold py-2 rounded-md shadow-md hover:shadow-lg transition-all duration-300 disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            Sign In
+            {loading ? "Signing in..." : "Sign In"}
           </button>
         </form>
 

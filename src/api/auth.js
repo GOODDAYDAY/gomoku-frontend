@@ -1,7 +1,8 @@
 import { api } from "./client";
+import { rsaEncryptPkcs1v15 } from "./rsa";
 
 async function getPublicKey() {
-  const res = await api.get("/user/public-key");
+  const res = await api.get("/api/user/public-key");
   // Backend wraps in ApiResult { code, message, data }
   return res?.data || res; 
 }
@@ -10,38 +11,30 @@ async function registerUser({ email, nickname, password, country, gender }) {
   const pem = await getPublicKey();
 
   // Import RSA public key from PEM
-  const keyData = pem
-    .replace("-----BEGIN PUBLIC KEY-----", "")
-    .replace("-----END PUBLIC KEY-----", "")
-    .replace(/\s+/g, "");
-  const raw = Uint8Array.from(atob(keyData), c => c.charCodeAt(0)).buffer;
-  const cryptoKey = await window.crypto.subtle.importKey(
-    "spki",
-    raw,
-    {
-      name: "RSA-OAEP",
-      hash: "SHA-256",
-    },
-    false,
-    ["encrypt"]
-  );
+  const cipherB64 = rsaEncryptPkcs1v15(pem, password);
 
-  // Encrypt password
-  const enc = new TextEncoder().encode(password);
-  const cipherBuf = await window.crypto.subtle.encrypt({ name: "RSA-OAEP" }, cryptoKey, enc);
-  const cipherB64 = btoa(String.fromCharCode(...new Uint8Array(cipherBuf)));
-
+  const username = (nickname || "").trim();
   const payload = {
-    email,
-    nickname,
+    email: (email || "").trim(),
+    username, // align with backend expecting 'username'
     encryptedPassword: cipherB64,
     country,
     gender: typeof gender === "string" ? (gender === "Male" ? 1 : gender === "Female" ? 2 : 0) : gender,
   };
 
-  const res = await api.post("/user/register", payload);
+  const res = await api.post("/api/user/register", payload);
   return res?.data || res;
 }
 
-export const authApi = { getPublicKey, registerUser };
+async function loginUser({ email, password }) {
+  const pem = await getPublicKey();
+
+  const cipherB64 = rsaEncryptPkcs1v15(pem, password);
+
+  const payload = { email, encryptedPassword: cipherB64 };
+  const res = await api.post("/api/user/login", payload);
+  return res?.data || res;
+}
+
+export const authApi = { getPublicKey, registerUser, loginUser };
 export default authApi;
