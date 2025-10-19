@@ -1,9 +1,10 @@
 import React, { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
+import { toast } from "react-toastify";
 import Select from "react-select";
 import countryList from "react-select-country-list";
 import BackgroundAnimation from "../components/BackgroundAnimation";
-import { authApi } from "../api/auth";
+import { userApi } from "../api";
 
 export default function Signup() {
   const navigate = useNavigate();
@@ -33,16 +34,16 @@ export default function Signup() {
       if (!trimmedEmail) {
         throw new Error("Email cannot be empty");
       }
-      await authApi.registerUser({
+      await userApi.register({
         email: trimmedEmail,
         nickname: trimmedNick,
         password,
         country: country?.label,
         gender,
       });
-      localStorage.setItem("loggedIn", "1");
-      alert("🎉 Account created successfully!");
-      navigate("/");
+
+      toast.success("Account created successfully! Please log in.");
+      navigate("/login");
     } catch (err) {
       setError(err.message || "Registration failed");
     } finally {

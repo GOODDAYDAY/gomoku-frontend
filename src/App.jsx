@@ -1,8 +1,10 @@
 import React from "react";
 import { BrowserRouter as Router, Routes, Route, useLocation } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
+import { ToastContainer } from "react-toastify";
+import "react-toastify/dist/ReactToastify.css";
 import { SettingsProvider } from "./context/SettingsContext";
-import { LoaderProvider } from "./context/LoaderContext"; // ✅ new global loader context
+import { LoaderProvider } from "./context/LoaderContext";
 import Navbar from "./components/Navbar";
 import InstallPrompt from "./components/InstallPrompt";
 import BackgroundMusic from "./components/BackgroundMusic";
@@ -23,8 +25,20 @@ export default function App() {
       <LoaderProvider>
         <Router>
           <AppContent />
-          <BackgroundMusic /> {/* 🎵 added here */}
+          <BackgroundMusic />
           <InstallPrompt />
+          <ToastContainer
+            position="top-left"
+            autoClose={3000}
+            hideProgressBar={false}
+            newestOnTop={false}
+            closeOnClick
+            rtl={false}
+            pauseOnFocusLoss
+            draggable
+            pauseOnHover
+            theme="light"
+          />
         </Router>
       </LoaderProvider>
     </SettingsProvider>
