@@ -33,7 +33,7 @@ export async function getPublicKey() {
  * @param {string} [params.country] - Country (optional, max 64 chars)
  * @param {number|string} [params.gender] - Gender (optional, 0=unknown, 1=male, 2=female, or string "Male"/"Female"/"Other")
  * @param {string} [params.verificationCode] - Email verification code (optional, 6 digits)
- * @returns {Promise<Object>} Registration response
+ * @returns {Promise<Object>} Registration response with token (auto-login)
  *
  * Backend endpoint: POST /api/user/register
  * Request body: UserRegisterRequest
@@ -48,6 +48,7 @@ export async function getPublicKey() {
  * - gender: Gender (0/1/2)
  * - status: Status (0=inactive, 1=active, 2=disabled, 3=deleted)
  * - createdAt: Creation timestamp
+ * - token: JWT Token (for auto-login after registration)
  */
 export async function register(params) {
   const { email, nickname, password, avatarUrl, avatarBase64, country, gender, verificationCode } = params;
@@ -125,13 +126,13 @@ export async function login(params) {
  * @param {string} email - Email address
  * @returns {Promise<string>} Success message
  *
- * Backend endpoint: POST /api/user/verify/send-email
+ * Backend endpoint: POST /api/user/verify/send-email/send
  * Request body: UserEmailVerifyRequest
  * Response format: String (plain text)
  */
 export async function sendEmailVerification(email) {
   const payload = { email: (email || "").trim() };
-  const res = await api.post("/api/user/verify/send-email", payload);
+  const res = await api.post("/api/user/verify/send-email/send", payload);
   return res;
 }
 
