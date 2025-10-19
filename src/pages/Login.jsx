@@ -91,7 +91,7 @@ export default function Login() {
           <div className="flex justify-end">
             <button
               type="button"
-              onClick={() => alert("Password reset feature coming soon!")}
+              onClick={() => navigate("/reset-password")}
               className="text-xs text-[#003D7C] dark:text-[#FFD166] hover:text-[#EF7C00] transition"
             >
               Forgot Password?

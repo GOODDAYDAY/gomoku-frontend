@@ -158,21 +158,23 @@ export async function verifyToken() {
 }
 
 /**
- * Reset password
+ * Reset password (PUBLIC API - no authentication required)
+ * Supports two scenarios:
+ * 1. Forgot password (user not logged in): manually input email
+ * 2. Change password (user logged in): email auto-filled from current session
+ *
  * @param {Object} params - Reset password parameters
+ * @param {string} params.email - Email address (required)
  * @param {string} params.newPassword - New password (plain text, required, will be auto-encrypted)
- * @param {string} [params.verificationCode] - Email verification code (optional, 6 digits)
+ * @param {string} params.verificationCode - Email verification code (required, 6 digits)
  * @returns {Promise<void>}
  *
  * Backend endpoint: POST /api/user/reset-password
- * Request headers: Authorization: Bearer <JWT_TOKEN>, X-USER-ID: <USER_ID>
  * Request body: UserResetPasswordRequest
  * Response format: ApiResult<Void>
- *
- * Note: Requires authenticated state, userId will be extracted from token
  */
 export async function resetPassword(params) {
-  const { newPassword, verificationCode } = params;
+  const { email, newPassword, verificationCode } = params;
 
   // Get RSA public key
   const publicKey = await getPublicKey();
@@ -181,8 +183,9 @@ export async function resetPassword(params) {
   const encryptedNewPassword = rsaEncryptPkcs1v15(publicKey, newPassword);
 
   const payload = {
+    email: (email || "").trim(),
     encryptedNewPassword,
-    ...(verificationCode && { verificationCode }),
+    verificationCode: (verificationCode || "").trim(),
   };
 
   const res = await api.post("/api/user/reset-password", payload);
