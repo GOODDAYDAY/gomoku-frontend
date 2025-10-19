@@ -5,14 +5,16 @@ import Select from "react-select";
 import countryList from "react-select-country-list";
 import BackgroundAnimation from "../components/BackgroundAnimation";
 import { userApi } from "../api";
+import { saveAuthData } from "../utils/auth";
 
 export default function Signup() {
   const navigate = useNavigate();
 
-  // 🧠 Form fields
+  // Form fields
   const [nickname, setNickname] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [verificationCode, setVerificationCode] = useState("");
   const [gender, setGender] = useState("");
   const [age, setAge] = useState("");
   const [country, setCountry] = useState({ label: "Singapore", value: "SG" });
@@ -20,6 +22,49 @@ export default function Signup() {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  // Verification code states
+  const [sendingCode, setSendingCode] = useState(false);
+  const [countdown, setCountdown] = useState(0);
+
+  // Handle sending verification code
+  const handleSendCode = async () => {
+    const trimmedEmail = email.trim();
+
+    if (!trimmedEmail) {
+      toast.error("Please enter your email first");
+      return;
+    }
+
+    // Validate email format
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(trimmedEmail)) {
+      toast.error("Please enter a valid email address");
+      return;
+    }
+
+    setSendingCode(true);
+    try {
+      await userApi.sendEmailVerification(trimmedEmail);
+      toast.success("Verification code sent to your email!");
+
+      // Start countdown (60 seconds)
+      setCountdown(60);
+      const timer = setInterval(() => {
+        setCountdown((prev) => {
+          if (prev <= 1) {
+            clearInterval(timer);
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    } catch (err) {
+      toast.error(err.message || "Failed to send verification code");
+    } finally {
+      setSendingCode(false);
+    }
+  };
 
   const handleSignup = async (e) => {
     e.preventDefault();
@@ -34,16 +79,21 @@ export default function Signup() {
       if (!trimmedEmail) {
         throw new Error("Email cannot be empty");
       }
-      await userApi.register({
+      const result = await userApi.register({
         email: trimmedEmail,
         nickname: trimmedNick,
         password,
         country: country?.label,
         gender,
+        verificationCode: verificationCode.trim() || undefined,
       });
 
-      toast.success("Account created successfully! Please log in.");
-      navigate("/login");
+      // Registration now returns token, auto-login using auth utils
+      const data = result?.data || result;
+      saveAuthData(data);
+
+      toast.success("Account created successfully! Welcome!");
+      navigate("/");
     } catch (err) {
       setError(err.message || "Registration failed");
     } finally {
@@ -106,6 +156,31 @@ export default function Signup() {
               required
               className="w-full px-3 py-2 border-2 border-gray-300 dark:border-gray-700 rounded-md bg-gray-50 dark:bg-gray-800 focus:ring-2 focus:ring-[#EF7C00] focus:outline-none transition-all"
             />
+          </div>
+
+          {/* Verification Code */}
+          <div>
+            <label className="text-sm font-medium mb-1 block text-gray-600 dark:text-gray-300">
+              Verification Code
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                placeholder="Enter 6-digit code"
+                value={verificationCode}
+                onChange={(e) => setVerificationCode(e.target.value)}
+                maxLength={6}
+                className="flex-1 px-3 py-2 border-2 border-gray-300 dark:border-gray-700 rounded-md bg-gray-50 dark:bg-gray-800 focus:ring-2 focus:ring-[#EF7C00] focus:outline-none transition-all"
+              />
+              <button
+                type="button"
+                onClick={handleSendCode}
+                disabled={sendingCode || countdown > 0}
+                className="px-4 py-2 bg-[#003D7C] text-white rounded-md hover:bg-[#EF7C00] transition-all disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap text-sm font-medium"
+              >
+                {sendingCode ? "Sending..." : countdown > 0 ? `${countdown}s` : "Send Code"}
+              </button>
+            </div>
           </div>
 
           {/* Password */}
