@@ -4,7 +4,6 @@ import { toast } from "react-toastify";
 import BackgroundAnimation from "../components/BackgroundAnimation";
 import { userApi } from "../api";
 import { clearAuthData } from "../utils/auth";
-import { getErrorMessage } from "../utils/errorMessages";
 
 export default function ResetPassword() {
   const navigate = useNavigate();
@@ -53,7 +52,7 @@ export default function ResetPassword() {
         });
       }, 1000);
     } catch (err) {
-      const errorMsg = getErrorMessage(err);
+      const errorMsg = err.errorMsg || err.message || "Failed to send verification code";
       toast.error(errorMsg);
     } finally {
       setSendingCode(false);
@@ -101,7 +100,7 @@ export default function ResetPassword() {
       toast.success("Password reset successfully! Please login with your new password.");
       navigate("/login");
     } catch (err) {
-      const errorMsg = getErrorMessage(err);
+      const errorMsg = err.errorMsg || err.message || "Failed to reset password";
       setError(errorMsg);
       toast.error(errorMsg);
     } finally {

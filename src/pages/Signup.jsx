@@ -5,7 +5,6 @@ import Select from "react-select";
 import countryList from "react-select-country-list";
 import BackgroundAnimation from "../components/BackgroundAnimation";
 import { userApi } from "../api";
-import { getErrorMessage } from "../utils/errorMessages";
 
 export default function Signup() {
   const navigate = useNavigate();
@@ -13,13 +12,51 @@ export default function Signup() {
   // Form fields
   const [nickname, setNickname] = useState("");
   const [email, setEmail] = useState("");
+  const [verificationCode, setVerificationCode] = useState("");
   const [password, setPassword] = useState("");
   const [gender, setGender] = useState("");
   const [country, setCountry] = useState({ label: "Singapore", value: "SG" });
   const options = useMemo(() => countryList().getData(), []);
 
   const [loading, setLoading] = useState(false);
+  const [sendingCode, setSendingCode] = useState(false);
+  const [codeSent, setCodeSent] = useState(false);
   const [error, setError] = useState("");
+  const [countdown, setCountdown] = useState(0);
+
+  // Send verification code
+  const handleSendCode = async () => {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      toast.error("Please enter your email address first");
+      return;
+    }
+
+    setSendingCode(true);
+    try {
+      await userApi.sendVerificationCode({ email: trimmedEmail });
+
+      toast.success("Verification code sent to your email!");
+      setCodeSent(true);
+
+      // Start countdown
+      setCountdown(60);
+      const timer = setInterval(() => {
+        setCountdown((prev) => {
+          if (prev <= 1) {
+            clearInterval(timer);
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    } catch (err) {
+      const errorMsg = err.errorMsg || err.message || "Failed to send verification code";
+      toast.error(errorMsg);
+    } finally {
+      setSendingCode(false);
+    }
+  };
 
   const handleSignup = async (e) => {
     e.preventDefault();
@@ -28,27 +65,36 @@ export default function Signup() {
     try {
       const trimmedNick = nickname.trim();
       const trimmedEmail = email.trim();
+      const trimmedCode = verificationCode.trim();
       const trimmedPassword = password.trim();
+
+      // Validation
       if (!trimmedNick) {
-        throw new Error("Nickname/Username cannot be empty");
+        throw new Error("Nickname cannot be empty");
       }
       if (!trimmedEmail) {
         throw new Error("Email cannot be empty");
       }
+      if (!trimmedCode) {
+        throw new Error("Verification code cannot be empty");
+      }
       if (!trimmedPassword || trimmedPassword.length < 6) {
         throw new Error("Password must be at least 6 characters long");
       }
+
       await userApi.register({
         email: trimmedEmail,
         nickname: trimmedNick,
         password: trimmedPassword,
+        verificationCode: trimmedCode,
         country: country?.label,
         gender,
       });
+
       toast.success("Account created successfully! Please sign in.");
       navigate("/login");
     } catch (err) {
-      const errorMsg = getErrorMessage(err);
+      const errorMsg = err.errorMsg || err.message || "Failed to create account";
       setError(errorMsg);
       toast.error(errorMsg);
     } finally {
@@ -77,12 +123,13 @@ export default function Signup() {
           Sign Up
         </h2>
 
-        <form onSubmit={handleSignup} className="flex flex-col gap-5">
+        <form onSubmit={handleSignup} className="flex flex-col gap-4">
           {error && (
             <div className="text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 px-3 py-2 rounded">
               {error}
             </div>
           )}
+
           {/* Nickname */}
           <div>
             <label className="text-sm font-medium mb-1 block text-gray-600 dark:text-gray-300">
@@ -111,6 +158,43 @@ export default function Signup() {
               required
               className="w-full px-3 py-2 border-2 border-gray-300 dark:border-gray-700 rounded-md bg-gray-50 dark:bg-gray-800 focus:ring-2 focus:ring-[#EF7C00] focus:outline-none transition-all"
             />
+          </div>
+
+          {/* Verification Code */}
+          <div>
+            <label className="text-sm font-medium mb-1 block text-gray-600 dark:text-gray-300">
+              Verification Code
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                placeholder="Enter 6-digit code"
+                value={verificationCode}
+                onChange={(e) => setVerificationCode(e.target.value)}
+                required
+                maxLength={6}
+                className="flex-1 px-3 py-2 border-2 border-gray-300 dark:border-gray-700 rounded-md bg-gray-50 dark:bg-gray-800 focus:ring-2 focus:ring-[#EF7C00] focus:outline-none transition-all"
+              />
+              <button
+                type="button"
+                onClick={handleSendCode}
+                disabled={sendingCode || countdown > 0}
+                className="px-4 py-2 bg-[#003D7C] hover:bg-[#EF7C00] text-white text-sm font-semibold rounded-md transition-all disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap"
+              >
+                {sendingCode
+                  ? "Sending..."
+                  : countdown > 0
+                  ? `${countdown}s`
+                  : codeSent
+                  ? "Resend"
+                  : "Send Code"}
+              </button>
+            </div>
+            {codeSent && (
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                Check your email for the verification code
+              </p>
+            )}
           </div>
 
           {/* Password */}
@@ -169,7 +253,7 @@ export default function Signup() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-gradient-to-r from-[#003D7C] to-[#EF7C00] hover:from-[#EF7C00] hover:to-[#FFD166] text-white font-semibold py-2 rounded-md shadow-md hover:shadow-lg transition-all duration-300 disabled:opacity-60 disabled:cursor-not-allowed"
+            className="w-full bg-gradient-to-r from-[#003D7C] to-[#EF7C00] hover:from-[#EF7C00] hover:to-[#FFD166] text-white font-semibold py-2 rounded-md shadow-md hover:shadow-lg transition-all duration-300 disabled:opacity-60 disabled:cursor-not-allowed mt-2"
           >
             {loading ? "Creating..." : "Create Account"}
           </button>

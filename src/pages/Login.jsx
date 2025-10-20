@@ -3,7 +3,6 @@ import { useNavigate } from "react-router-dom";
 import BackgroundAnimation from "../components/BackgroundAnimation";
 import { toast } from "react-toastify";
 import { login as loginUser } from "../utils/auth";
-import { getErrorMessage } from "../utils/errorMessages";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -22,7 +21,7 @@ export default function Login() {
       toast.success(`Welcome back, ${data?.nickname || "Player"}!`);
       navigate("/");
     } catch (err) {
-      const errorMsg = getErrorMessage(err);
+      const errorMsg = err.errorMsg || err.message || "Login failed";
       setError(errorMsg);
       toast.error(errorMsg);
     } finally {

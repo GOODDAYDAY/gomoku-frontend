@@ -32,7 +32,7 @@ export async function getPublicKey() {
  * @param {string} [params.avatarBase64] - Base64 encoded avatar (optional)
  * @param {string} [params.country] - Country (optional, max 64 chars)
  * @param {number|string} [params.gender] - Gender (optional, 0=unknown, 1=male, 2=female, or string "Male"/"Female"/"Other")
- * @param {string} [params.verificationCode] - Email verification code (optional, 6 digits)
+ * @param {string} params.verificationCode - Email verification code (required, 6 digits)
  * @returns {Promise<Object>} Registration response with token (auto-login)
  *
  * Backend endpoint: POST /api/user/register
@@ -51,7 +51,7 @@ export async function getPublicKey() {
  * - token: JWT Token (for auto-login after registration)
  */
 export async function register(params) {
-  const { email, nickname, password, avatarUrl, avatarBase64, country, gender } = params;
+  const { email, nickname, password, verificationCode, avatarUrl, avatarBase64, country, gender } = params;
 
   // Get RSA public key
   const publicKey = await getPublicKey();
@@ -74,6 +74,7 @@ export async function register(params) {
     email: (email || "").trim(),
     nickname: (nickname || "").trim(),
     encryptedPassword,
+    ...(verificationCode && { verificationCode: verificationCode.trim() }),
     ...(avatarUrl && { avatarUrl }),
     ...(avatarBase64 && { avatarBase64 }),
     ...(country && { country }),
@@ -145,11 +146,11 @@ export async function verifyToken() {
  * Send verification code to email
  * @param {Object} params - Parameters
  * @param {string} params.email - Email address (required)
- * @returns {Promise<void>}
+ * @returns {Promise<string>} Success message
  *
- * Backend endpoint: POST /api/user/send-verification-code
+ * Backend endpoint: POST /api/user/verify/send-email/send
  * Request body: { email: string }
- * Response format: ApiResult<Void>
+ * Response format: ApiResult<String>
  */
 export async function sendVerificationCode(params) {
   const { email } = params;
@@ -158,7 +159,7 @@ export async function sendVerificationCode(params) {
     email: (email || "").trim(),
   };
 
-  const res = await api.post("/api/user/send-verification-code", payload);
+  const res = await api.post("/api/user/verify/send-email/send", payload);
   return res?.data || res;
 }
 
