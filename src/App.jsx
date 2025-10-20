@@ -1,11 +1,14 @@
 import React from "react";
 import { BrowserRouter as Router, Routes, Route, useLocation } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
+import { ToastContainer } from "react-toastify";
+import "react-toastify/dist/ReactToastify.css";
 import { SettingsProvider } from "./context/SettingsContext";
-import { LoaderProvider } from "./context/LoaderContext"; // ✅ new global loader context
+import { LoaderProvider } from "./context/LoaderContext";
 import Navbar from "./components/Navbar";
 import InstallPrompt from "./components/InstallPrompt";
 import BackgroundMusic from "./components/BackgroundMusic";
+import SoundEffectsBridge from "./components/SoundEffectsBridge";
 
 import Loader from "./pages/Loader";
 import Home from "./pages/Home";
@@ -15,7 +18,9 @@ import Profile from "./pages/Profile";
 import GameRoom from "./pages/GameRoom";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
+import ResetPassword from "./pages/ResetPassword";
 import Credits from "./pages/Credits";
+import NotFound from "./pages/NotFound";
 
 export default function App() {
   return (
@@ -23,8 +28,21 @@ export default function App() {
       <LoaderProvider>
         <Router>
           <AppContent />
-          <BackgroundMusic /> {/* 🎵 added here */}
+          <BackgroundMusic />
+          <SoundEffectsBridge />
           <InstallPrompt />
+          <ToastContainer
+            position="top-left"
+            autoClose={3000}
+            hideProgressBar={false}
+            newestOnTop={false}
+            closeOnClick
+            rtl={false}
+            pauseOnFocusLoss
+            draggable
+            pauseOnHover
+            theme="light"
+          />
         </Router>
       </LoaderProvider>
     </SettingsProvider>
@@ -110,6 +128,14 @@ function AppContent() {
                     }
                   />
                   <Route
+                    path="/room/:roomId"
+                    element={
+                      <PageTransition>
+                        <GameRoom />
+                      </PageTransition>
+                    }
+                  />
+                  <Route
                     path="/login"
                     element={
                       <PageTransition>
@@ -126,10 +152,26 @@ function AppContent() {
                     }
                   />
                   <Route
+                    path="/reset-password"
+                    element={
+                      <PageTransition>
+                        <ResetPassword />
+                      </PageTransition>
+                    }
+                  />
+                  <Route
                     path="/credits"
                     element={
                       <PageTransition>
                         <Credits />
+                      </PageTransition>
+                    }
+                  />
+                  <Route
+                    path="*"
+                    element={
+                      <PageTransition>
+                        <NotFound />
                       </PageTransition>
                     }
                   />

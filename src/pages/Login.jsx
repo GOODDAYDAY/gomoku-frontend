@@ -1,8 +1,8 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import BackgroundAnimation from "../components/BackgroundAnimation";
-import { authApi } from "../api/auth";
-import { emitAuthChange } from "../utils/authState";
+import { toast } from "react-toastify";
+import { login as loginUser } from "../utils/auth";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -17,20 +17,13 @@ export default function Login() {
     setError("");
     setLoading(true);
     try {
-      const result = await authApi.loginUser({ email, password });
-      const data = result?.data || result;
-      if (data?.userId) {
-        localStorage.setItem("userId", String(data.userId));
-      }
-      if (data?.token) {
-        localStorage.setItem("token", data.token);
-      }
-      localStorage.setItem("loggedIn", "1");
-      emitAuthChange();
-      alert("✅ Login successful!");
+      const data = await loginUser({ username: email, password });
+      toast.success(`Welcome back, ${data?.nickname || "Player"}!`);
       navigate("/");
     } catch (err) {
-      setError(err.message || "Login failed");
+      const errorMsg = err.errorMsg || err.message || "Login failed";
+      setError(errorMsg);
+      toast.error(errorMsg);
     } finally {
       setLoading(false);
     }
@@ -40,7 +33,7 @@ export default function Login() {
     <div className="relative min-h-screen flex flex-col items-center justify-center overflow-hidden bg-[#F1F1F1] dark:bg-[#0D1B2A] text-[#2F2F2F] dark:text-gray-100">
       <BackgroundAnimation stoneCount={24} intensity={10} />
 
-      {/* 🟦 Header */}
+      {/* Header */}
       <div className="relative z-10 text-center mb-8">
         <h1 className="text-5xl sm:text-6xl font-extrabold tracking-wide mb-2">
           <span className="text-[#EF7C00]">G</span>
@@ -51,7 +44,7 @@ export default function Login() {
         </p>
       </div>
 
-      {/* 🔐 Login Card */}
+      {/* Login Card */}
       <div className="relative z-10 bg-white dark:bg-[#0F2538] rounded-2xl shadow-2xl p-8 w-full max-w-md border border-[#EF7C00]/30 backdrop-blur-md">
         <h2 className="text-2xl font-bold text-center mb-6 bg-gradient-to-r from-[#003D7C] to-[#EF7C00] bg-clip-text text-transparent">
           Sign In
@@ -97,7 +90,7 @@ export default function Login() {
           <div className="flex justify-end">
             <button
               type="button"
-              onClick={() => alert("Password reset feature coming soon!")}
+              onClick={() => navigate("/reset-password")}
               className="text-xs text-[#003D7C] dark:text-[#FFD166] hover:text-[#EF7C00] transition"
             >
               Forgot Password?
@@ -116,7 +109,7 @@ export default function Login() {
 
         {/* Sign Up Link */}
         <p className="text-sm text-center mt-6 text-gray-600 dark:text-gray-400">
-          Don’t have an account?{" "}
+          Don't have an account?{" "}
           <span
             onClick={() => navigate("/signup")}
             className="text-[#EF7C00] hover:text-[#FFD166] cursor-pointer font-semibold transition"

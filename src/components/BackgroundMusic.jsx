@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSettings } from "../context/SettingsContext";
 
 export default function BackgroundMusic() {
@@ -7,7 +7,10 @@ export default function BackgroundMusic() {
   const [currentIndex, setCurrentIndex] = useState(0);
 
   // 🔹 Dynamically import all files in /public/sounds/bgm
-  const tracks = importAll(require.context("../assets/bgm", false, /\.(mp3|wav)$/));
+  const tracks = useMemo(
+    () => importAll(require.context("../assets/bgm", false, /\.(mp3|wav)$/)),
+    []
+  );
 
   function importAll(r) {
     return r.keys().map(r);
@@ -38,7 +41,7 @@ export default function BackgroundMusic() {
       audio.removeEventListener("ended", handleEnded);
       document.removeEventListener("click", tryPlay);
     };
-  }, [music, currentIndex]);
+  }, [music, currentIndex, tracks.length]);
 
   if (tracks.length === 0) return null;
 

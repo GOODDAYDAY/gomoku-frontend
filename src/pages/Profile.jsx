@@ -1,12 +1,14 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import SectionCard from "../components/SectionCard";
 import { Edit2, Mail, Lock, User, CheckCircle } from "lucide-react";
 import Select from "react-select";
 import countryList from "react-select-country-list";
 import BackgroundAnimation from "../components/BackgroundAnimation";
 import { fetchUserRank } from "../api/leaderboard";
-import { fetchCurrentUser } from "../api/user";
+import { userApi } from "../api";
 import { addAuthChangeListener } from "../utils/authState";
+import { useNavigate } from "react-router-dom";
+import { toast } from "react-toastify";
 
 function createEmptyStats() {
   return {
@@ -164,14 +166,12 @@ function findCountryOption(options, value) {
 }
 
 export default function Profile() {
+  const navigate = useNavigate();
   const [avatarSeed, setAvatarSeed] = useState("gomoku");
   const [nickname, setNickname] = useState("");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [emailOtp, setEmailOtp] = useState("");
-  const [passOtp, setPassOtp] = useState("");
   const [emailOtpSent, setEmailOtpSent] = useState(false);
-  const [passOtpSent, setPassOtpSent] = useState(false);
   const [country, setCountry] = useState({ label: "Singapore", value: "SG" });
   const [userId, setUserId] = useState("");
   const [showPopup, setShowPopup] = useState(false);
@@ -220,7 +220,7 @@ export default function Profile() {
       setProfileError("");
       try {
         const [userData, rankData] = await Promise.all([
-          fetchCurrentUser().catch((err) => {
+          userApi.verifyToken().catch((err) => {
             throw err;
           }),
           fetchUserRank("Season").catch((err) => {
@@ -285,24 +285,19 @@ export default function Profile() {
   };
 
   // OTP handlers
-  const sendOtp = (type) => {
-    if (type === "email") setEmailOtpSent(true);
-    else setPassOtpSent(true);
-    alert("OTP sent successfully!");
+  const sendOtp = () => {
+    setEmailOtpSent(true);
+    toast.success("OTP sent successfully!");
   };
 
-  const verifyOtp = (type) => {
-    const value = type === "email" ? emailOtp : passOtp;
-    if (value === "123456") {
-      alert(`${type.toUpperCase()} verified successfully!`);
-      if (type === "email") {
-        setEmailOtp("");
-        setEmailOtpSent(false);
-      } else {
-        setPassOtp("");
-        setPassOtpSent(false);
-      }
-    } else alert("Invalid OTP");
+  const verifyOtp = () => {
+    if (emailOtp === "123456") {
+      toast.success("EMAIL verified successfully!");
+      setEmailOtp("");
+      setEmailOtpSent(false);
+    } else {
+      toast.error("Invalid OTP");
+    }
   };
 
   const handleSaveChanges = () => {
@@ -448,8 +443,8 @@ export default function Profile() {
           otp={emailOtp}
           setOtp={setEmailOtp}
           otpSent={emailOtpSent}
-          sendOtp={() => sendOtp("email")}
-          verifyOtp={() => verifyOtp("email")}
+          onSend={sendOtp}
+          onVerify={verifyOtp}
         />
       </SectionCard>
 
@@ -458,20 +453,16 @@ export default function Profile() {
         title="Change Password"
         className="w-full max-w-3xl mb-8 bg-white dark:bg-[#0F2538] shadow-lg rounded-xl p-6"
       >
-        <InputField
-          icon={<Lock size={16} />}
-          label="New Password"
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-        <OtpBlock
-          otp={passOtp}
-          setOtp={setPassOtp}
-          otpSent={passOtpSent}
-          sendOtp={() => sendOtp("pass")}
-          verifyOtp={() => verifyOtp("pass")}
-        />
+        <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+          To change your password, you'll need to verify your email with a verification code for security.
+        </p>
+        <button
+          onClick={() => navigate("/reset-password", { state: { email } })}
+          className="flex items-center gap-2 px-4 py-2 rounded-md bg-gradient-to-r from-[#003D7C] to-[#004C99] hover:from-[#EF7C00] hover:to-[#FF9B1A] text-white font-semibold shadow-md transition-all"
+        >
+          <Lock size={16} />
+          Change Password
+        </button>
       </SectionCard>
 
       {/* Stats moved inside Avatar & Level section */}
@@ -485,7 +476,7 @@ export default function Profile() {
         {loadingProfile ? "Loading..." : "Save Changes"}
       </button>
 
-      {/* ✅ Confirmation Popup */}
+      {/* Confirmation Popup */}
       {showPopup && (
         <div className="fixed bottom-8 right-8 bg-green-600 text-white px-4 py-2 rounded-md shadow-lg flex items-center gap-2 animate-bounce">
           <CheckCircle size={18} /> Changes saved successfully!
@@ -496,13 +487,13 @@ export default function Profile() {
   );
 }
 
-/* 📩 Reusable OTP block */
-function OtpBlock({ otp, setOtp, otpSent, sendOtp, verifyOtp }) {
+/* Reusable OTP block */
+function OtpBlock({ otp, setOtp, otpSent, onSend, onVerify }) {
   return (
     <div className="flex justify-end mt-3">
       {!otpSent ? (
         <button
-          onClick={sendOtp}
+          onClick={onSend}
           className="text-xs px-3 py-1 rounded-md bg-[#003D7C] hover:bg-[#EF7C00] text-white transition-all"
         >
           Send OTP
@@ -517,7 +508,7 @@ function OtpBlock({ otp, setOtp, otpSent, sendOtp, verifyOtp }) {
             className="w-24 px-2 py-1 text-sm border rounded bg-white dark:bg-gray-800 dark:border-gray-700"
           />
           <button
-            onClick={verifyOtp}
+            onClick={onVerify}
             className="text-xs px-3 py-1 rounded-md bg-[#EF7C00] text-white transition-all"
           >
             Verify
@@ -528,7 +519,7 @@ function OtpBlock({ otp, setOtp, otpSent, sendOtp, verifyOtp }) {
   );
 }
 
-/* 🧾 Input Field */
+/* Input Field */
 function InputField({ icon, label, value, onChange, type = "text", readOnly = false }) {
   return (
     <div className="flex flex-col mt-3">
@@ -547,12 +538,12 @@ function InputField({ icon, label, value, onChange, type = "text", readOnly = fa
   );
 }
 
-/* 🌍 Flag helper */
+/* Flag helper */
 function getFlag(code) {
   return String.fromCodePoint(...[...code.toUpperCase()].map((c) => 127397 + c.charCodeAt()));
 }
 
-/* 🎨 react-select styles */
+/* react-select styles */
 const selectStyle = {
   control: (base) => ({
     ...base,
@@ -573,7 +564,7 @@ const selectStyle = {
   }),
 };
 
-/* 📊 Stat */
+/* Stat */
 function Stat({ label, value, color }) {
   return (
     <div
