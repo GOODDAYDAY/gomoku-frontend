@@ -1,62 +1,64 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { toast } from "react-toastify";
 import BackgroundAnimation from "../components/BackgroundAnimation";
 import { userApi } from "../api";
-import { isAuthenticated, verifyToken as verifyAuthToken, clearAuthData } from "../utils/auth";
+import { clearAuthData } from "../utils/auth";
+import { getErrorMessage } from "../utils/errorMessages";
 
 export default function ResetPassword() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Auto-fill email if passed from Login page (for logged-in users changing password)
+  // Auto-fill email if passed from Profile page
   const prefillEmail = location.state?.email || "";
 
   // Form fields
   const [email, setEmail] = useState(prefillEmail);
+  const [verificationCode, setVerificationCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
   const [loading, setLoading] = useState(false);
+  const [sendingCode, setSendingCode] = useState(false);
+  const [codeSent, setCodeSent] = useState(false);
   const [error, setError] = useState("");
-  const [canReset, setCanReset] = useState(() => isAuthenticated());
-  const [checkingSession, setCheckingSession] = useState(false);
+  const [countdown, setCountdown] = useState(0);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    if (!isAuthenticated()) {
-      setCanReset(false);
+  // Send verification code
+  const handleSendCode = async () => {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      toast.error("Please enter your email address");
       return;
     }
 
-    const verify = async () => {
-      setCheckingSession(true);
-      try {
-        const result = await verifyAuthToken();
-        if (cancelled) return;
-        if (result?.valid) {
-          setEmail((prev) => prev || result.email || "");
-          setCanReset(true);
-        } else {
-          setCanReset(false);
-        }
-      } catch {
-        if (!cancelled) {
-          setCanReset(false);
-        }
-      } finally {
-        if (!cancelled) {
-          setCheckingSession(false);
-        }
-      }
-    };
+    setSendingCode(true);
+    try {
+      // Call send verification code API
+      await userApi.sendVerificationCode({ email: trimmedEmail });
 
-    verify();
-    return () => {
-      cancelled = true;
-    };
-  }, [prefillEmail]);
+      toast.success("Verification code sent to your email!");
+      setCodeSent(true);
+
+      // Start countdown
+      setCountdown(60);
+      const timer = setInterval(() => {
+        setCountdown((prev) => {
+          if (prev <= 1) {
+            clearInterval(timer);
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    } catch (err) {
+      const errorMsg = getErrorMessage(err);
+      toast.error(errorMsg);
+    } finally {
+      setSendingCode(false);
+    }
+  };
 
   const handleResetPassword = async (e) => {
     e.preventDefault();
@@ -64,16 +66,17 @@ export default function ResetPassword() {
     setLoading(true);
 
     try {
-      if (!canReset) {
-        throw new Error("Please sign in before resetting your password.");
-      }
       const trimmedEmail = email.trim();
+      const trimmedCode = verificationCode.trim();
       const trimmedPassword = newPassword.trim();
       const trimmedConfirm = confirmPassword.trim();
 
       // Validation
       if (!trimmedEmail) {
         throw new Error("Email cannot be empty");
+      }
+      if (!trimmedCode) {
+        throw new Error("Verification code cannot be empty");
       }
       if (!trimmedPassword) {
         throw new Error("New password cannot be empty");
@@ -87,14 +90,20 @@ export default function ResetPassword() {
 
       // Call reset password API
       await userApi.resetPassword({
+        email: trimmedEmail,
+        verificationCode: trimmedCode,
         newPassword: trimmedPassword,
       });
 
+      // Clear any existing auth data
       clearAuthData();
+
       toast.success("Password reset successfully! Please login with your new password.");
       navigate("/login");
     } catch (err) {
-      setError(err.message || "Failed to reset password");
+      const errorMsg = getErrorMessage(err);
+      setError(errorMsg);
+      toast.error(errorMsg);
     } finally {
       setLoading(false);
     }
@@ -128,22 +137,10 @@ export default function ResetPassword() {
             </div>
           )}
 
-          {checkingSession && (
-            <div className="text-sm text-blue-600 dark:text-blue-300 bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 px-3 py-2 rounded">
-              Verifying your session...
-            </div>
-          )}
-
-          {!checkingSession && !canReset && (
-            <div className="text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 px-3 py-2 rounded">
-              You need to sign in before you can reset your password.
-            </div>
-          )}
-
           {/* Email */}
           <div>
             <label className="text-sm font-medium mb-1 block text-gray-600 dark:text-gray-300">
-              Email
+              Email Address
             </label>
             <input
               type="email"
@@ -151,10 +148,45 @@ export default function ResetPassword() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              disabled={!canReset}
-              readOnly={!canReset}
-              className="w-full px-3 py-2 border-2 border-gray-300 dark:border-gray-700 rounded-md bg-gray-50 dark:bg-gray-800 focus:ring-2 focus:ring-[#EF7C00] focus:outline-none transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+              className="w-full px-3 py-2 border-2 border-gray-300 dark:border-gray-700 rounded-md bg-gray-50 dark:bg-gray-800 focus:ring-2 focus:ring-[#EF7C00] focus:outline-none transition-all"
             />
+          </div>
+
+          {/* Verification Code */}
+          <div>
+            <label className="text-sm font-medium mb-1 block text-gray-600 dark:text-gray-300">
+              Verification Code
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                placeholder="Enter 6-digit code"
+                value={verificationCode}
+                onChange={(e) => setVerificationCode(e.target.value)}
+                required
+                maxLength={6}
+                className="flex-1 px-3 py-2 border-2 border-gray-300 dark:border-gray-700 rounded-md bg-gray-50 dark:bg-gray-800 focus:ring-2 focus:ring-[#EF7C00] focus:outline-none transition-all"
+              />
+              <button
+                type="button"
+                onClick={handleSendCode}
+                disabled={sendingCode || countdown > 0}
+                className="px-4 py-2 bg-[#003D7C] hover:bg-[#EF7C00] text-white text-sm font-semibold rounded-md transition-all disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap"
+              >
+                {sendingCode
+                  ? "Sending..."
+                  : countdown > 0
+                  ? `${countdown}s`
+                  : codeSent
+                  ? "Resend"
+                  : "Send Code"}
+              </button>
+            </div>
+            {codeSent && (
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                Check your email for the verification code
+              </p>
+            )}
           </div>
 
           {/* New Password */}
@@ -192,7 +224,7 @@ export default function ResetPassword() {
           {/* Button */}
           <button
             type="submit"
-            disabled={loading || !canReset}
+            disabled={loading}
             className="w-full bg-gradient-to-r from-[#003D7C] to-[#EF7C00] hover:from-[#EF7C00] hover:to-[#FFD166] text-white font-semibold py-2 rounded-md shadow-md hover:shadow-lg transition-all duration-300 disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {loading ? "Resetting..." : "Reset Password"}

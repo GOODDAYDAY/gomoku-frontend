@@ -1,8 +1,4 @@
-<<<<<<< HEAD
-import React, { useEffect, useMemo, useState } from "react";
-=======
 import React, { useState, useMemo, useEffect } from "react";
->>>>>>> feature/api/gaming
 import SectionCard from "../components/SectionCard";
 import { Edit2, Mail, Lock, User, CheckCircle } from "lucide-react";
 import Select from "react-select";
@@ -12,6 +8,7 @@ import { fetchUserRank } from "../api/leaderboard";
 import { userApi } from "../api";
 import { addAuthChangeListener } from "../utils/authState";
 import { useNavigate } from "react-router-dom";
+import { toast } from "react-toastify";
 
 function createEmptyStats() {
   return {
@@ -290,16 +287,16 @@ export default function Profile() {
   // OTP handlers
   const sendOtp = () => {
     setEmailOtpSent(true);
-    alert("OTP sent successfully!");
+    toast.success("OTP sent successfully!");
   };
 
   const verifyOtp = () => {
     if (emailOtp === "123456") {
-      alert("EMAIL verified successfully!");
+      toast.success("EMAIL verified successfully!");
       setEmailOtp("");
       setEmailOtpSent(false);
     } else {
-      alert("Invalid OTP");
+      toast.error("Invalid OTP");
     }
   };
 
@@ -479,7 +476,7 @@ export default function Profile() {
         {loadingProfile ? "Loading..." : "Save Changes"}
       </button>
 
-      {/* ✅ Confirmation Popup */}
+      {/* Confirmation Popup */}
       {showPopup && (
         <div className="fixed bottom-8 right-8 bg-green-600 text-white px-4 py-2 rounded-md shadow-lg flex items-center gap-2 animate-bounce">
           <CheckCircle size={18} /> Changes saved successfully!
@@ -490,7 +487,7 @@ export default function Profile() {
   );
 }
 
-/* 📩 Reusable OTP block */
+/* Reusable OTP block */
 function OtpBlock({ otp, setOtp, otpSent, onSend, onVerify }) {
   return (
     <div className="flex justify-end mt-3">
@@ -522,7 +519,7 @@ function OtpBlock({ otp, setOtp, otpSent, onSend, onVerify }) {
   );
 }
 
-/* 🧾 Input Field */
+/* Input Field */
 function InputField({ icon, label, value, onChange, type = "text", readOnly = false }) {
   return (
     <div className="flex flex-col mt-3">
@@ -541,12 +538,12 @@ function InputField({ icon, label, value, onChange, type = "text", readOnly = fa
   );
 }
 
-/* 🌍 Flag helper */
+/* Flag helper */
 function getFlag(code) {
   return String.fromCodePoint(...[...code.toUpperCase()].map((c) => 127397 + c.charCodeAt()));
 }
 
-/* 🎨 react-select styles */
+/* react-select styles */
 const selectStyle = {
   control: (base) => ({
     ...base,
@@ -567,7 +564,7 @@ const selectStyle = {
   }),
 };
 
-/* 📊 Stat */
+/* Stat */
 function Stat({ label, value, color }) {
   return (
     <div
