@@ -1,12 +1,23 @@
 // Simple API client using fetch
 // Hard-coded API base per deployment requirement
-const API_BASE = "http://test-api-gomoku.goodyhao.me";
+const API_BASE = "https://test-api-gomoku.goodyhao.me";
 
 async function request(path, { method = "GET", headers = {}, body } = {}) {
+  const token =
+    typeof window !== "undefined" && window?.localStorage
+      ? localStorage.getItem("token")
+      : null;
+  const userId =
+    typeof window !== "undefined" && window?.localStorage
+      ? localStorage.getItem("userId")
+      : null;
+
   const res = await fetch(`${API_BASE}${path}`, {
     method,
     headers: {
       "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(userId ? { "X-USER-ID": userId } : {}),
       ...headers,
     },
     body: body ? JSON.stringify(body) : undefined,
@@ -39,14 +50,12 @@ async function request(path, { method = "GET", headers = {}, body } = {}) {
 
 export const api = {
   post: (path, body, opts = {}) => {
-    const token = localStorage.getItem("token");
-    const headers = token ? { Authorization: `Bearer ${token}`, ...(opts.headers || {}) } : opts.headers;
-    return request(path, { method: "POST", body, ...opts, headers });
+    const { headers = {}, ...rest } = opts;
+    return request(path, { method: "POST", body, ...rest, headers });
   },
   get: (path, opts = {}) => {
-    const token = localStorage.getItem("token");
-    const headers = token ? { Authorization: `Bearer ${token}`, ...(opts.headers || {}) } : opts.headers;
-    return request(path, { method: "GET", ...opts, headers });
+    const { headers = {}, ...rest } = opts;
+    return request(path, { method: "GET", ...rest, headers });
   },
 };
 
