@@ -22,6 +22,7 @@
 import userApiModule from "./modules/user";
 import lobbyApiModule from "./lobby";
 import gameApiModule from "./game";
+import matchApiModule from "./match";
 
 // ==================== Export HTTP Client ====================
 export { api } from "./client";
@@ -48,6 +49,12 @@ export { lobbyApiModule as lobbyApi };
  * Handles gameplay actions and polling state
  */
 export { gameApiModule as gameApi };
+
+/**
+ * Match Module API
+ * Handles player matching for casual and ranked games
+ */
+export { matchApiModule as matchApi };
 
 // ==================== Backward Compatibility: Export authApi ====================
 /**

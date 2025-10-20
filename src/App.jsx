@@ -128,6 +128,14 @@ function AppContent() {
                     }
                   />
                   <Route
+                    path="/room/:roomId"
+                    element={
+                      <PageTransition>
+                        <GameRoom />
+                      </PageTransition>
+                    }
+                  />
+                  <Route
                     path="/login"
                     element={
                       <PageTransition>

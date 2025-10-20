@@ -5,7 +5,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import SectionCard from "../components/SectionCard";
 import { useSettings } from "../context/SettingsContext";
@@ -100,21 +100,34 @@ export default function GameRoom() {
   } = useSettings();
   const location = useLocation();
   const navigate = useNavigate();
+  const params = useParams();
   const locationState = useMemo(() => location.state || {}, [location.state]);
 
+  // Get roomId from URL params (/room/:roomId) or from location state
+  const roomId = useMemo(() => {
+    if (params.roomId) {
+      const id = Number(params.roomId);
+      return !Number.isNaN(id) ? id : null;
+    }
+    if (locationState.roomId) {
+      const id = Number(locationState.roomId);
+      return !Number.isNaN(id) ? id : null;
+    }
+    return null;
+  }, [params.roomId, locationState.roomId]);
+
+  // Get roomCode from location state or URL query params
   const roomCode = useMemo(() => {
     if (locationState.roomCode) {
       return String(locationState.roomCode);
     }
-    const params = new URLSearchParams(location.search);
-    return params.get("room") || "";
+    const searchParams = new URLSearchParams(location.search);
+    return searchParams.get("room") || "";
   }, [locationState.roomCode, location.search]);
 
   const authData = getAuthData();
   const derivedPlayerId = locationState.playerId || authData.userId || null;
   const playerId = derivedPlayerId ? Number(derivedPlayerId) : null;
-  const roomId =
-    roomCode && !Number.isNaN(Number(roomCode)) ? Number(roomCode) : null;
 
   const [gameState, setGameState] = useState(null);
   const [lobbyStatus, setLobbyStatus] = useState("waiting");
@@ -141,11 +154,11 @@ export default function GameRoom() {
 
   // Redirect if missing critical info
   useEffect(() => {
-    if (!roomCode) {
+    if (!roomId && !roomCode) {
       toast.error("Missing room information. Returning home.");
       navigate("/");
     }
-  }, [roomCode, navigate]);
+  }, [roomId, roomCode, navigate]);
 
   useEffect(() => {
     if (!playerId) {
@@ -169,7 +182,7 @@ export default function GameRoom() {
     setEmote(null);
     setMenuOpen(false);
     setHoverCell(null);
-  }, [locationState, roomCode]);
+  }, [locationState, roomCode, roomId]);
 
   useEffect(() => {
     setIsMuted(!sound);
