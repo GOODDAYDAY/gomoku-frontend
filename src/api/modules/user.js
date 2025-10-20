@@ -142,6 +142,27 @@ export async function verifyToken() {
 }
 
 /**
+ * Send verification code to email
+ * @param {Object} params - Parameters
+ * @param {string} params.email - Email address (required)
+ * @returns {Promise<void>}
+ *
+ * Backend endpoint: POST /api/user/send-verification-code
+ * Request body: { email: string }
+ * Response format: ApiResult<Void>
+ */
+export async function sendVerificationCode(params) {
+  const { email } = params;
+
+  const payload = {
+    email: (email || "").trim(),
+  };
+
+  const res = await api.post("/api/user/send-verification-code", payload);
+  return res?.data || res;
+}
+
+/**
  * Reset password (PUBLIC API - no authentication required)
  * Supports two scenarios:
  * 1. Forgot password (user not logged in): manually input email
@@ -158,7 +179,7 @@ export async function verifyToken() {
  * Response format: ApiResult<Void>
  */
 export async function resetPassword(params) {
-  const { newPassword } = params;
+  const { email, verificationCode, newPassword } = params;
 
   // Get RSA public key
   const publicKey = await getPublicKey();
@@ -167,6 +188,8 @@ export async function resetPassword(params) {
   const encryptedNewPassword = rsaEncryptPkcs1v15(publicKey, newPassword);
 
   const payload = {
+    email: (email || "").trim(),
+    verificationCode: (verificationCode || "").trim(),
     encryptedNewPassword,
   };
 
@@ -196,6 +219,7 @@ const userApiExports = {
   getPublicKey,
   register,
   login,
+  sendVerificationCode,
 
   // Protected APIs
   verifyToken,
