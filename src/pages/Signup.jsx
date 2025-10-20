@@ -5,6 +5,7 @@ import Select from "react-select";
 import countryList from "react-select-country-list";
 import BackgroundAnimation from "../components/BackgroundAnimation";
 import { authApi } from "../api/auth";
+import { emitAuthChange } from "../utils/authState";
 
 export default function Signup() {
   const navigate = useNavigate();
@@ -78,14 +79,26 @@ export default function Signup() {
       if (!trimmedEmail) {
         throw new Error("Email cannot be empty");
       }
-      await authApi.registerUser({
+      const registerData = await authApi.registerUser({
         email: trimmedEmail,
         nickname: trimmedNick,
         password,
         country: country?.label,
         gender,
       });
+      // Auto-login after successful registration
+      const loginData = await authApi.loginUser({ email: trimmedEmail, password });
+      const session = loginData?.data || loginData;
+      const registered = registerData?.data || registerData;
+      const resolvedUserId = session?.userId || registered?.userId;
+      if (resolvedUserId) {
+        localStorage.setItem("userId", String(resolvedUserId));
+      }
+      if (session?.token) {
+        localStorage.setItem("token", session.token);
+      }
       localStorage.setItem("loggedIn", "1");
+      emitAuthChange();
       alert("🎉 Account created successfully!");
       navigate("/");
     } catch (err) {

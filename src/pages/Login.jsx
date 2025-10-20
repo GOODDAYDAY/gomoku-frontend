@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import BackgroundAnimation from "../components/BackgroundAnimation";
 import { authApi } from "../api/auth";
+import { emitAuthChange } from "../utils/authState";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -26,6 +27,7 @@ export default function Login() {
         localStorage.setItem("token", data.token);
       }
       localStorage.setItem("loggedIn", "1");
+      emitAuthChange();
       alert("✅ Login successful!");
       navigate("/");
     } catch (err) {

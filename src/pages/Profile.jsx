@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import SectionCard from "../components/SectionCard";
 import { Edit2, Mail, Lock, User, CheckCircle } from "lucide-react";
 import Select from "react-select";

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { emitAuthChange, addAuthChangeListener } from "../utils/authState";
 
 export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -13,7 +14,11 @@ export default function Navbar() {
     const handleStorageChange = () =>
       setIsLoggedIn(localStorage.getItem("loggedIn") === "1");
     window.addEventListener("storage", handleStorageChange);
-    return () => window.removeEventListener("storage", handleStorageChange);
+    const unsubscribe = addAuthChangeListener(handleStorageChange);
+    return () => {
+      window.removeEventListener("storage", handleStorageChange);
+      unsubscribe();
+    };
   }, []);
 
   const navItems = [
@@ -26,7 +31,10 @@ export default function Navbar() {
   const handleLoginClick = async () => {
     if (isLoggedIn) {
       localStorage.removeItem("loggedIn");
+      localStorage.removeItem("token");
+      localStorage.removeItem("userId");
       setIsLoggedIn(false);
+      emitAuthChange();
       alert("You have been logged out.");
       navigate("/");
     } else {
