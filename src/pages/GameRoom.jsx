@@ -492,12 +492,30 @@ export default function GameRoom() {
         <SectionCard className="w-full max-w-5xl mb-4 bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-4 sm:p-6">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 text-sm sm:text-base">
             <div>
-              <p>
+              <div className="flex items-center gap-2 mb-2">
                 <span className="font-semibold text-[#003D7C] dark:text-[#FFD166]">
                   Room Code:
-                </span>{" "}
-                {roomCode || "—"}
-              </p>
+                </span>
+                {roomCode ? (
+                  <>
+                    <span className="font-mono font-bold text-lg text-[#003D7C] dark:text-[#4B8CD9]">
+                      {roomCode}
+                    </span>
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(roomCode);
+                        toast.success("Room code copied!");
+                      }}
+                      className="px-2 py-1 bg-[#EF7C00] text-white text-xs rounded hover:bg-[#D66D00] transition-all duration-200"
+                      title="Copy room code"
+                    >
+                      📋
+                    </button>
+                  </>
+                ) : (
+                  <span>—</span>
+                )}
+              </div>
               <p>
                 <span className="font-semibold text-[#003D7C] dark:text-[#FFD166]">
                   Status:

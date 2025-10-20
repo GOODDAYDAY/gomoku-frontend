@@ -4,7 +4,7 @@ import Navbar from "../components/Navbar";
 import BackgroundAnimation from "../components/BackgroundAnimation";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
-import { lobbyApi, matchApi } from "../api";
+import { lobbyApi, matchApi, playerApi } from "../api";
 import { getAuthData, isAuthenticated } from "../utils/auth";
 
 export default function Home() {
@@ -27,6 +27,67 @@ export default function Home() {
         clearInterval(joinPollIntervalRef.current);
       }
     };
+  }, []);
+
+  // Check player status on mount
+  useEffect(() => {
+    const checkPlayerStatus = async () => {
+      if (!isAuthenticated()) {
+        return; // Not logged in, skip status check
+      }
+
+      try {
+        const status = await playerApi.getPlayerStatus();
+
+        // Check if player is in a matching queue
+        if (status?.matchingStatus?.inQueue) {
+          const mode = status.matchingStatus.mode;
+          toast.info(`Resuming ${mode} match search...`);
+          setMatching(true);
+          setMatchingMode(mode);
+
+          const playerId = resolvePlayerId();
+          if (playerId) {
+            // Start polling for match status
+            matchPollIntervalRef.current = setInterval(() => {
+              pollMatchStatus(mode, playerId);
+            }, 2000);
+          }
+          return;
+        }
+
+        // Check if player is in a room
+        if (status?.roomStatus?.inRoom) {
+          const { roomCode: code, roomId, status: roomStatus } = status.roomStatus;
+
+          if (roomStatus === "matched" && roomId) {
+            // Room is already matched, navigate directly to game
+            toast.info("Rejoining your game room...");
+            navigate(`/room/${roomId}`, {
+              state: { roomCode: code, roomId },
+            });
+          } else if (roomStatus === "waiting") {
+            // Room is waiting for another player, resume polling
+            toast.info("Resuming room join...");
+            setJoining(true);
+            setRoomCode(code);
+
+            const playerId = resolvePlayerId();
+            if (playerId) {
+              // Start polling for join status
+              joinPollIntervalRef.current = setInterval(() => {
+                pollJoinRoomStatus(code, playerId);
+              }, 2000);
+            }
+          }
+        }
+      } catch (err) {
+        console.error("Failed to check player status:", err);
+        // Don't show error toast on status check failure to avoid annoying the user
+      }
+    };
+
+    checkPlayerStatus();
   }, []);
 
   const resolvePlayerId = () => {
@@ -347,8 +408,23 @@ export default function Home() {
           {joining ? (
             <div className="flex flex-col items-center gap-4">
               <p className="text-lg font-semibold text-[#EF7C00] animate-pulse">
-                Waiting for opponent to join room {roomCode}...
+                Waiting for opponent to join room...
               </p>
+              <div className="flex items-center gap-3 bg-gray-100 dark:bg-[#15293F] px-4 py-3 rounded-lg">
+                <span className="font-mono text-2xl font-bold tracking-wider text-[#003D7C] dark:text-[#4B8CD9]">
+                  {roomCode}
+                </span>
+                <button
+                  onClick={() => {
+                    navigator.clipboard.writeText(roomCode);
+                    toast.success("Room code copied!");
+                  }}
+                  className="px-3 py-1.5 bg-[#EF7C00] text-white rounded-md hover:bg-[#D66D00] transition-all duration-200 text-sm font-semibold"
+                  title="Copy room code"
+                >
+                  📋 Copy
+                </button>
+              </div>
               <button
                 onClick={() => {
                   stopJoinPolling();
