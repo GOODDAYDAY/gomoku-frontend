@@ -199,7 +199,7 @@ export default function GameRoom() {
 
     const poll = async (scheduleNext = true) => {
       try {
-        const state = await gameApi.fetchGameState(roomId, playerId);
+        const state = await gameApi.fetchGameState(roomId);
         if (cancelled) {
           return;
         }

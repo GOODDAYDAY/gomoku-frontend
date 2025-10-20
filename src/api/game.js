@@ -47,11 +47,9 @@ function buildQuery(params) {
   return `?${search.toString()}`;
 }
 
-export async function fetchGameState(roomId, playerId) {
+export async function fetchGameState(roomId) {
   const normalizedRoomId = normalizeRoomId(roomId);
-  const normalizedPlayerId = normalizePlayerId(playerId);
-  const query = buildQuery({ playerId: normalizedPlayerId });
-  const res = await requestGame("get", `/${normalizedRoomId}/state${query}`);
+  const res = await requestGame("get", `/${normalizedRoomId}/state`);
   return res?.data || res;
 }
 
