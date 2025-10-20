@@ -124,9 +124,11 @@ export async function readyUp(roomId, playerId) {
  * Make a move (place a stone)
  * @param {string|number} roomId - Room ID
  * @param {string|number} playerId - Player ID
- * @param {number} x - X coordinate (column)
- * @param {number} y - Y coordinate (row)
+ * @param {number} x - X coordinate (backend's first dimension)
+ * @param {number} y - Y coordinate (backend's second dimension)
  * @returns {Promise<Object>} Game state
+ *
+ * Note: Backend uses board[x][y] format
  */
 export async function makeMove(roomId, playerId, x, y) {
   return sendGameAction(roomId, playerId, {
