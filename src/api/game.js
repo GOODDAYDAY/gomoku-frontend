@@ -20,26 +20,40 @@ async function requestGame(method, suffix, payload) {
   throw lastError;
 }
 
+/**
+ * Normalize room ID - Use string to avoid JavaScript large number precision loss
+ * @param {string|number} roomId - Room ID
+ * @returns {string} Normalized room ID string
+ */
 function normalizeRoomId(roomId) {
   if (roomId == null) {
     throw new Error("Missing roomId");
   }
-  const num = Number(roomId);
-  if (!Number.isFinite(num) || num <= 0) {
+  // Convert to string to preserve precision for large numbers
+  const strId = String(roomId).trim();
+  // Validate if it's a valid positive integer string
+  if (!/^\d+$/.test(strId) || strId === "0") {
     throw new Error("Invalid roomId");
   }
-  return num;
+  return strId;
 }
 
+/**
+ * Normalize player ID - Use string to avoid JavaScript large number precision loss
+ * @param {string|number} playerId - Player ID
+ * @returns {string} Normalized player ID string
+ */
 function normalizePlayerId(playerId) {
   if (playerId == null) {
     throw new Error("Missing playerId");
   }
-  const num = Number(playerId);
-  if (!Number.isFinite(num) || num <= 0) {
+  // Convert to string to preserve precision for large numbers
+  const strId = String(playerId).trim();
+  // Validate if it's a valid positive integer string
+  if (!/^\d+$/.test(strId) || strId === "0") {
     throw new Error("Invalid playerId");
   }
-  return num;
+  return strId;
 }
 
 function buildQuery(params) {
@@ -47,15 +61,29 @@ function buildQuery(params) {
   return `?${search.toString()}`;
 }
 
+/**
+ * Fetch game state
+ * @param {string|number} roomId - Room ID
+ * @returns {Promise<Object>} Game state data
+ */
 export async function fetchGameState(roomId) {
   const normalizedRoomId = normalizeRoomId(roomId);
   const res = await requestGame("get", `/${normalizedRoomId}/state`);
   return res?.data || res;
 }
 
+/**
+ * Send game action
+ * @param {string|number} roomId - Room ID
+ * @param {string|number} playerId - Player ID
+ * @param {Object} action - Action object {type, position}
+ * @returns {Promise<Object>} Action result
+ */
 export async function sendGameAction(roomId, playerId, action) {
   const normalizedRoomId = normalizeRoomId(roomId);
   const normalizedPlayerId = normalizePlayerId(playerId);
+
+  // Build payload with numeric coordinates
   const payload = {
     type: action?.type,
     ...(action?.position
@@ -72,6 +100,7 @@ export async function sendGameAction(roomId, playerId, action) {
     throw new Error("Missing action type");
   }
 
+  // Pass playerId as query parameter (string format)
   const query = buildQuery({ playerId: normalizedPlayerId });
   const res = await requestGame(
     "post",
@@ -81,10 +110,24 @@ export async function sendGameAction(roomId, playerId, action) {
   return res?.data || res;
 }
 
+/**
+ * Player ready up
+ * @param {string|number} roomId - Room ID
+ * @param {string|number} playerId - Player ID
+ * @returns {Promise<Object>} Game state
+ */
 export async function readyUp(roomId, playerId) {
   return sendGameAction(roomId, playerId, { type: "READY" });
 }
 
+/**
+ * Make a move (place a stone)
+ * @param {string|number} roomId - Room ID
+ * @param {string|number} playerId - Player ID
+ * @param {number} x - X coordinate (column)
+ * @param {number} y - Y coordinate (row)
+ * @returns {Promise<Object>} Game state
+ */
 export async function makeMove(roomId, playerId, x, y) {
   return sendGameAction(roomId, playerId, {
     type: "MOVE",
@@ -92,22 +135,55 @@ export async function makeMove(roomId, playerId, x, y) {
   });
 }
 
+/**
+ * Surrender the game
+ * @param {string|number} roomId - Room ID
+ * @param {string|number} playerId - Player ID
+ * @returns {Promise<Object>} Game state
+ */
 export async function surrender(roomId, playerId) {
   return sendGameAction(roomId, playerId, { type: "SURRENDER" });
 }
 
+/**
+ * Propose a draw
+ * @param {string|number} roomId - Room ID
+ * @param {string|number} playerId - Player ID
+ * @param {boolean} agree - Whether to agree (default true means initiating draw request)
+ * @returns {Promise<Object>} Game state
+ */
 export async function proposeDraw(roomId, playerId, agree = true) {
   return sendGameAction(roomId, playerId, { type: agree ? "DRAW" : "DRAW_DISAGREE" });
 }
 
+/**
+ * Respond to draw request
+ * @param {string|number} roomId - Room ID
+ * @param {string|number} playerId - Player ID
+ * @param {boolean} accept - Whether to accept the draw
+ * @returns {Promise<Object>} Game state
+ */
 export async function respondDraw(roomId, playerId, accept) {
   return sendGameAction(roomId, playerId, { type: accept ? "DRAW_AGREE" : "DRAW_DISAGREE" });
 }
 
+/**
+ * Request undo
+ * @param {string|number} roomId - Room ID
+ * @param {string|number} playerId - Player ID
+ * @returns {Promise<Object>} Game state
+ */
 export async function requestUndo(roomId, playerId) {
   return sendGameAction(roomId, playerId, { type: "UNDO" });
 }
 
+/**
+ * Respond to undo request
+ * @param {string|number} roomId - Room ID
+ * @param {string|number} playerId - Player ID
+ * @param {boolean} accept - Whether to accept the undo
+ * @returns {Promise<Object>} Game state
+ */
 export async function respondUndo(roomId, playerId, accept) {
   return sendGameAction(roomId, playerId, { type: accept ? "UNDO_AGREE" : "UNDO_DISAGREE" });
 }

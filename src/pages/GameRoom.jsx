@@ -104,14 +104,15 @@ export default function GameRoom() {
   const locationState = useMemo(() => location.state || {}, [location.state]);
 
   // Get roomId from URL params (/room/:roomId) or from location state
+  // Use string format to avoid precision loss for large numbers
   const roomId = useMemo(() => {
     if (params.roomId) {
-      const id = Number(params.roomId);
-      return !Number.isNaN(id) ? id : null;
+      const id = String(params.roomId).trim();
+      return /^\d+$/.test(id) ? id : null;
     }
     if (locationState.roomId) {
-      const id = Number(locationState.roomId);
-      return !Number.isNaN(id) ? id : null;
+      const id = String(locationState.roomId).trim();
+      return /^\d+$/.test(id) ? id : null;
     }
     return null;
   }, [params.roomId, locationState.roomId]);
@@ -125,9 +126,10 @@ export default function GameRoom() {
     return searchParams.get("room") || "";
   }, [locationState.roomCode, location.search]);
 
+  // Get playerId from auth data or location state, use string to avoid precision loss
   const authData = getAuthData();
   const derivedPlayerId = locationState.playerId || authData.userId || null;
-  const playerId = derivedPlayerId ? Number(derivedPlayerId) : null;
+  const playerId = derivedPlayerId ? String(derivedPlayerId).trim() : null;
 
   const [gameState, setGameState] = useState(null);
   const [lobbyStatus, setLobbyStatus] = useState("waiting");
@@ -280,12 +282,13 @@ export default function GameRoom() {
       ? "white"
       : null;
 
+  // Determine current player's color, use string comparison to avoid precision issues
   const playerColor = useMemo(() => {
     if (!gameState || !playerId) return null;
-    if (gameState.blackPlayerId && Number(gameState.blackPlayerId) === playerId) {
+    if (gameState.blackPlayerId && String(gameState.blackPlayerId) === String(playerId)) {
       return "black";
     }
-    if (gameState.whitePlayerId && Number(gameState.whitePlayerId) === playerId) {
+    if (gameState.whitePlayerId && String(gameState.whitePlayerId) === String(playerId)) {
       return "white";
     }
     return null;
@@ -365,9 +368,10 @@ export default function GameRoom() {
     try {
       const state = await gameApi.readyUp(roomId, playerId);
       setGameState(state);
+      // Use string comparison to check if player is ready
       const readyNow =
-        (Number(state.blackPlayerId) === playerId && state.blackReady) ||
-        (Number(state.whitePlayerId) === playerId && state.whiteReady);
+        (String(state.blackPlayerId) === String(playerId) && state.blackReady) ||
+        (String(state.whitePlayerId) === String(playerId) && state.whiteReady);
       toast.success(readyNow ? "You are ready!" : "You are no longer ready.");
       refreshGameState();
     } catch (err) {
@@ -875,7 +879,7 @@ export default function GameRoom() {
                   knownPlayers.map((id) => (
                     <li key={id}>
                       Player {id}
-                      {Number(id) === playerId ? " (You)" : ""}
+                      {String(id) === String(playerId) ? " (You)" : ""}
                     </li>
                   ))
                 ) : (

@@ -22,22 +22,27 @@ const API_BASE = getApiBase();
 console.log(`[API Client] Environment: ${process.env.REACT_APP_ENV || 'default (development)'}`);
 console.log(`[API Client] Using API Base: ${API_BASE}`);
 
+/**
+ * Send HTTP request
+ * @param {string} path - API path
+ * @param {Object} options - Request options
+ * @returns {Promise<any>} Response data
+ *
+ * Note: X-User-Id header is automatically added by API Gateway based on JWT token
+ * Frontend should not manually set this header to ensure security and consistency
+ */
 async function request(path, { method = "GET", headers = {}, body } = {}) {
   const token =
     typeof window !== "undefined" && window?.localStorage
       ? localStorage.getItem("token")
-      : null;
-  const userId =
-    typeof window !== "undefined" && window?.localStorage
-      ? localStorage.getItem("userId")
       : null;
 
   const res = await fetch(`${API_BASE}${path}`, {
     method,
     headers: {
       "Content-Type": "application/json",
+      // Only send Authorization token, X-User-Id is handled by gateway
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(userId ? { "X-USER-ID": userId } : {}),
       ...headers,
     },
     body: body ? JSON.stringify(body) : undefined,
