@@ -26,7 +26,7 @@ import { lobbyApi, gameApi } from "../api";
 import { getAuthData, isAuthenticated } from "../utils/auth";
 
 const BOARD_DEFAULT_SIZE = 15;
-const POLL_INTERVAL_MS = 2000;
+const POLL_INTERVAL_MS = 500;
 
 const createEmptyBoard = (size = BOARD_DEFAULT_SIZE) =>
   Array.from({ length: size }, () => Array.from({ length: size }, () => null));
@@ -190,7 +190,7 @@ export default function GameRoom() {
     setIsMuted(!sound);
   }, [sound]);
 
-  // Poll backend for game state
+  // Poll backend for game state every 2 seconds
   useEffect(() => {
     if (!roomId || !playerId) {
       setLoadingGame(false);
@@ -199,7 +199,7 @@ export default function GameRoom() {
 
     let cancelled = false;
 
-    const poll = async (scheduleNext = true) => {
+    const poll = async () => {
       try {
         const state = await gameApi.fetchGameState(roomId);
         if (cancelled) {
@@ -234,18 +234,17 @@ export default function GameRoom() {
       } finally {
         if (!cancelled) {
           setLoadingGame(false);
-          if (scheduleNext) {
-            pollTimerRef.current = setTimeout(
-              () => poll(true),
-              POLL_INTERVAL_MS
-            );
-          }
+          // Always schedule next poll to ensure continuous polling
+          pollTimerRef.current = setTimeout(() => poll(), POLL_INTERVAL_MS);
         }
       }
     };
 
-    pollCallbackRef.current = () => poll(false);
-    poll(false);
+    // Store poll function in ref for manual refresh
+    pollCallbackRef.current = poll;
+
+    // Start polling immediately
+    poll();
 
     return () => {
       cancelled = true;
@@ -255,8 +254,14 @@ export default function GameRoom() {
     };
   }, [roomId, playerId]);
 
+  // Manual refresh function - triggers immediate poll without waiting for timer
   const refreshGameState = useCallback(() => {
     if (pollCallbackRef.current) {
+      // Clear current timer
+      if (pollTimerRef.current) {
+        clearTimeout(pollTimerRef.current);
+      }
+      // Trigger immediate poll (which will reschedule itself)
       pollCallbackRef.current();
     }
   }, []);
@@ -391,7 +396,8 @@ export default function GameRoom() {
       return;
     }
     try {
-      const state = await gameApi.makeMove(roomId, playerId, col, row);
+      // Send coordinates: x=row, y=col (backend expects board[x][y] format)
+      const state = await gameApi.makeMove(roomId, playerId, row, col);
       setGameState(state);
       refreshGameState();
       if (!isMuted && sound) {
