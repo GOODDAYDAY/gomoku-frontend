@@ -17,6 +17,11 @@ async function postWithFallback(pathSuffix, payload) {
   throw lastError;
 }
 
+/**
+ * Normalize room code
+ * @param {string} code - Room code
+ * @returns {string} Normalized room code
+ */
 function normalizeCode(code) {
   const trimmed = String(code || "").trim();
   if (!trimmed) {
@@ -25,6 +30,11 @@ function normalizeCode(code) {
   return trimmed;
 }
 
+/**
+ * Normalize player ID - Use string to avoid JavaScript large number precision loss
+ * @param {string|number} playerId - Player ID
+ * @returns {string} Normalized player ID string
+ */
 function normalizePlayerId(playerId) {
   const value = playerId ?? localStorage.getItem("userId");
   if (!value) {
@@ -33,12 +43,23 @@ function normalizePlayerId(playerId) {
   return String(value);
 }
 
+/**
+ * Create a new room
+ * @param {string|number} playerId - Player ID
+ * @returns {Promise<Object>} Room information containing roomCode and roomId
+ */
 export async function createRoom(playerId) {
   const payload = { playerId: normalizePlayerId(playerId) };
   const res = await postWithFallback("/create-room", payload);
   return res?.data || res;
 }
 
+/**
+ * Join a room
+ * @param {string} roomCode - Room code
+ * @param {string|number} playerId - Player ID
+ * @returns {Promise<Object>} Room information and player list
+ */
 export async function joinRoom(roomCode, playerId) {
   const payload = {
     roomCode: normalizeCode(roomCode),
@@ -48,6 +69,12 @@ export async function joinRoom(roomCode, playerId) {
   return res?.data || res;
 }
 
+/**
+ * Leave a room
+ * @param {string} roomCode - Room code
+ * @param {string|number} playerId - Player ID
+ * @returns {Promise<Object>} Operation result
+ */
 export async function leaveRoom(roomCode, playerId) {
   const payload = {
     roomCode: normalizeCode(roomCode),
