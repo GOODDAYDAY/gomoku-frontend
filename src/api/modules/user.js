@@ -51,7 +51,7 @@ export async function getPublicKey() {
  * - token: JWT Token (for auto-login after registration)
  */
 export async function register(params) {
-  const { email, nickname, password, avatarUrl, avatarBase64, country, gender, verificationCode } = params;
+  const { email, nickname, password, avatarUrl, avatarBase64, country, gender } = params;
 
   // Get RSA public key
   const publicKey = await getPublicKey();
@@ -77,8 +77,7 @@ export async function register(params) {
     ...(avatarUrl && { avatarUrl }),
     ...(avatarBase64 && { avatarBase64 }),
     ...(country && { country }),
-    ...(genderValue !== undefined && { gender: genderValue }),
-    ...(verificationCode && { verificationCode }),
+    ...(genderValue !== undefined && { gender: Number(genderValue) }),
   };
 
   const res = await api.post("/api/user/register", payload);
@@ -121,21 +120,6 @@ export async function login(params) {
   return res?.data || res;
 }
 
-/**
- * Send email verification code
- * @param {string} email - Email address
- * @returns {Promise<string>} Success message
- *
- * Backend endpoint: POST /api/user/verify/send-email/send
- * Request body: UserEmailVerifyRequest
- * Response format: String (plain text)
- */
-export async function sendEmailVerification(email) {
-  const payload = { email: (email || "").trim() };
-  const res = await api.post("/api/user/verify/send-email/send", payload);
-  return res;
-}
-
 // ==================== Protected APIs (Requires JWT Token) ====================
 
 /**
@@ -174,7 +158,7 @@ export async function verifyToken() {
  * Response format: ApiResult<Void>
  */
 export async function resetPassword(params) {
-  const { email, newPassword, verificationCode } = params;
+  const { newPassword } = params;
 
   // Get RSA public key
   const publicKey = await getPublicKey();
@@ -183,9 +167,7 @@ export async function resetPassword(params) {
   const encryptedNewPassword = rsaEncryptPkcs1v15(publicKey, newPassword);
 
   const payload = {
-    email: (email || "").trim(),
     encryptedNewPassword,
-    verificationCode: (verificationCode || "").trim(),
   };
 
   const res = await api.post("/api/user/reset-password", payload);
@@ -209,15 +191,16 @@ export async function logout() {
 
 // ==================== Default Export ====================
 
-export default {
+const userApiExports = {
   // Public APIs
   getPublicKey,
   register,
   login,
-  sendEmailVerification,
 
   // Protected APIs
   verifyToken,
   resetPassword,
   logout,
 };
+
+export default userApiExports;

@@ -1,6 +1,12 @@
 import React, { useState, useEffect } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
+<<<<<<< HEAD
 import { emitAuthChange, addAuthChangeListener } from "../utils/authState";
+=======
+import { toast } from "react-toastify";
+import { isAuthenticated, logout as performLogout } from "../utils/auth";
+import { addAuthChangeListener } from "../utils/authState";
+>>>>>>> feature/api/gaming
 
 export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -10,14 +16,24 @@ export default function Navbar() {
   const isHome = location.pathname === "/";
 
   useEffect(() => {
-    // Update login status dynamically when localStorage changes
-    const handleStorageChange = () =>
-      setIsLoggedIn(localStorage.getItem("loggedIn") === "1");
+    const handleAuthToggle = (state) => setIsLoggedIn(state);
+    const unsubscribe = addAuthChangeListener(() =>
+      handleAuthToggle(isAuthenticated())
+    );
+
+    const handleStorageChange = () => handleAuthToggle(isAuthenticated());
     window.addEventListener("storage", handleStorageChange);
+<<<<<<< HEAD
     const unsubscribe = addAuthChangeListener(handleStorageChange);
     return () => {
       window.removeEventListener("storage", handleStorageChange);
       unsubscribe();
+=======
+
+    return () => {
+      unsubscribe();
+      window.removeEventListener("storage", handleStorageChange);
+>>>>>>> feature/api/gaming
     };
   }, []);
 
@@ -29,6 +45,7 @@ export default function Navbar() {
   ];
 
   const handleLoginClick = async () => {
+<<<<<<< HEAD
     if (isLoggedIn) {
       localStorage.removeItem("loggedIn");
       localStorage.removeItem("token");
@@ -38,7 +55,20 @@ export default function Navbar() {
       alert("You have been logged out.");
       navigate("/");
     } else {
+=======
+    if (!isLoggedIn) {
+>>>>>>> feature/api/gaming
       navigate("/login");
+      return;
+    }
+
+    try {
+      await performLogout();
+      setIsLoggedIn(false);
+      toast.success("You have been logged out successfully.");
+      navigate("/");
+    } catch (error) {
+      toast.error(error?.message || "Failed to log out. Please try again.");
     }
   };
 

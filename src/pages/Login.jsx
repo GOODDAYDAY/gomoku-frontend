@@ -1,9 +1,13 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { toast } from "react-toastify";
 import BackgroundAnimation from "../components/BackgroundAnimation";
+<<<<<<< HEAD
 import { authApi } from "../api/auth";
 import { emitAuthChange } from "../utils/authState";
+=======
+import { toast } from "react-toastify";
+import { login as loginUser } from "../utils/auth";
+>>>>>>> feature/api/gaming
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -18,6 +22,7 @@ export default function Login() {
     setError("");
     setLoading(true);
     try {
+<<<<<<< HEAD
       const result = await authApi.loginUser({ email, password });
       const data = result?.data || result;
       if (data?.userId) {
@@ -29,6 +34,10 @@ export default function Login() {
       localStorage.setItem("loggedIn", "1");
       emitAuthChange();
       alert("✅ Login successful!");
+=======
+      const data = await loginUser({ username: email, password });
+      toast.success(`Welcome back, ${data?.nickname || "Player"}!`);
+>>>>>>> feature/api/gaming
       navigate("/");
     } catch (err) {
       setError(err.message || "Login failed");

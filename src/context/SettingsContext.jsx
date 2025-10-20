@@ -4,23 +4,103 @@ const SettingsContext = createContext(null);
 
 export function SettingsProvider({ children }) {
   const [dark, setDark] = useState(() => localStorage.getItem("dark") === "1");
-  const [sound, setSound] = useState(true);
-  const [music, setMusic] = useState(false);
+  const [sound, setSound] = useState(
+    () => localStorage.getItem("sound-enabled") !== "0"
+  );
+  const [music, setMusic] = useState(
+    () => localStorage.getItem("music-enabled") === "1"
+  );
 
-  // Theme options for board & stones (placeholders you can wire to game later)
-  const [boardColor, setBoardColor] = useState("#F3F4F6");  // gray-100
-  const [blackStone, setBlackStone] = useState("#111827");  // gray-900
-  const [whiteStone, setWhiteStone] = useState("#FFFFFF");
+  const [boardColor, setBoardColor] = useState(
+    () => localStorage.getItem("board-color") || "#F3F4F6"
+  );
+  const [blackStone, setBlackStone] = useState(
+    () => localStorage.getItem("stone-black") || "#111827"
+  );
+  const [whiteStone, setWhiteStone] = useState(
+    () => localStorage.getItem("stone-white") || "#FFFFFF"
+  );
+
+  const [stoneStyle, setStoneStyle] = useState(
+    () => localStorage.getItem("stone-style") || "classic"
+  );
+  const [blackEmoji, setBlackEmoji] = useState(
+    () => localStorage.getItem("stone-emoji-black") || "⚫"
+  );
+  const [whiteEmoji, setWhiteEmoji] = useState(
+    () => localStorage.getItem("stone-emoji-white") || "⚪"
+  );
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
     localStorage.setItem("dark", dark ? "1" : "0");
   }, [dark]);
 
-  const value = useMemo(() => ({
-    dark, setDark, sound, setSound, music, setMusic,
-    boardColor, setBoardColor, blackStone, setBlackStone, whiteStone, setWhiteStone,
-  }), [dark, sound, music, boardColor, blackStone, whiteStone]);
+  useEffect(() => {
+    localStorage.setItem("sound-enabled", sound ? "1" : "0");
+  }, [sound]);
+
+  useEffect(() => {
+    localStorage.setItem("music-enabled", music ? "1" : "0");
+  }, [music]);
+
+  useEffect(() => {
+    localStorage.setItem("board-color", boardColor);
+  }, [boardColor]);
+
+  useEffect(() => {
+    localStorage.setItem("stone-black", blackStone);
+  }, [blackStone]);
+
+  useEffect(() => {
+    localStorage.setItem("stone-white", whiteStone);
+  }, [whiteStone]);
+
+  useEffect(() => {
+    localStorage.setItem("stone-style", stoneStyle);
+  }, [stoneStyle]);
+
+  useEffect(() => {
+    localStorage.setItem("stone-emoji-black", blackEmoji);
+  }, [blackEmoji]);
+
+  useEffect(() => {
+    localStorage.setItem("stone-emoji-white", whiteEmoji);
+  }, [whiteEmoji]);
+
+  const value = useMemo(
+    () => ({
+      dark,
+      setDark,
+      sound,
+      setSound,
+      music,
+      setMusic,
+      boardColor,
+      setBoardColor,
+      blackStone,
+      setBlackStone,
+      whiteStone,
+      setWhiteStone,
+      stoneStyle,
+      setStoneStyle,
+      blackEmoji,
+      setBlackEmoji,
+      whiteEmoji,
+      setWhiteEmoji,
+    }),
+    [
+      dark,
+      sound,
+      music,
+      boardColor,
+      blackStone,
+      whiteStone,
+      stoneStyle,
+      blackEmoji,
+      whiteEmoji,
+    ]
+  );
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }

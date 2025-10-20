@@ -20,6 +20,8 @@
  */
 
 import userApiModule from "./modules/user";
+import lobbyApiModule from "./lobby";
+import gameApiModule from "./game";
 
 // ==================== Export HTTP Client ====================
 export { api } from "./client";
@@ -34,6 +36,18 @@ export { rsaEncryptPkcs1v15 } from "./utils/rsa";
  * Contains user registration, login, verification, password reset, etc.
  */
 export { userApiModule as userApi };
+
+/**
+ * Lobby Module API
+ * Handles private room lifecycle (create/join/leave)
+ */
+export { lobbyApiModule as lobbyApi };
+
+/**
+ * Game Module API
+ * Handles gameplay actions and polling state
+ */
+export { gameApiModule as gameApi };
 
 // ==================== Backward Compatibility: Export authApi ====================
 /**

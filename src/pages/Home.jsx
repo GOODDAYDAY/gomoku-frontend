@@ -2,21 +2,106 @@ import React, { useState } from "react";
 import SectionCard from "../components/SectionCard";
 import Navbar from "../components/Navbar";
 import BackgroundAnimation from "../components/BackgroundAnimation";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { toast } from "react-toastify";
+import { lobbyApi } from "../api";
+import { getAuthData, isAuthenticated } from "../utils/auth";
 
 export default function Home() {
+  const navigate = useNavigate();
   const [roomCode, setRoomCode] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [joining, setJoining] = useState(false);
 
-  const handleGenerateCode = () => {
-    const newCode = Math.floor(100000 + Math.random() * 900000).toString();
-    setRoomCode(newCode);
+  const resolvePlayerId = () => {
+    if (!isAuthenticated()) {
+      toast.error("Please sign in to host or join a room.");
+      navigate("/login");
+      return null;
+    }
+    const { userId } = getAuthData();
+    if (!userId) {
+      toast.error("Missing user session. Please sign in again.");
+      navigate("/login");
+      return null;
+    }
+    return userId;
   };
 
-  const handleJoinRoom = () => {
-    if (roomCode.trim().length === 6) {
-      console.log("Joining room:", roomCode);
-    } else {
-      alert("Please enter a valid 6-digit room code.");
+  const handleGenerateCode = async () => {
+    const playerId = resolvePlayerId();
+    if (!playerId) return;
+
+    setCreating(true);
+    try {
+      const creation = await lobbyApi.createRoom(playerId);
+      const generatedCode = creation?.roomCode;
+      if (!generatedCode) {
+        throw new Error("Failed to generate room code. Please try again.");
+      }
+      setRoomCode(generatedCode);
+      const joinResult = await lobbyApi.joinRoom(generatedCode, playerId);
+      const status = String(joinResult?.status || "waiting").toLowerCase();
+      toast.success(`Room ${generatedCode} created. Share the code and wait for an opponent.`);
+      navigate("/room", {
+        state: {
+          roomCode: generatedCode,
+          playerId,
+          lobbyStatus: status,
+          players: joinResult?.players || [],
+          fromLobby: true,
+        },
+      });
+    } catch (err) {
+      toast.error(err?.message || "Failed to create a room.");
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleJoinRoom = async () => {
+    const code = roomCode.trim();
+    if (code.length !== 6) {
+      toast.error("Please enter a valid 6-digit room code.");
+      return;
+    }
+    const playerId = resolvePlayerId();
+    if (!playerId) return;
+
+    setJoining(true);
+    try {
+      const result = await lobbyApi.joinRoom(code, playerId);
+      const status = String(result?.status || "").toLowerCase();
+
+      if (status.includes("not")) {
+        toast.error("Room not found or expired.");
+        return;
+      }
+
+      if (status === "full") {
+        toast.error("This room is already full.");
+        return;
+      }
+
+      if (status === "matched") {
+        toast.success("Matched with an opponent! Redirecting to the game room.");
+      } else {
+        toast.info("Waiting for another player to join...");
+      }
+
+      navigate("/room", {
+        state: {
+          roomCode: code,
+          playerId,
+          lobbyStatus: status,
+          players: result?.players || [],
+          fromLobby: true,
+        },
+      });
+    } catch (err) {
+      toast.error(err?.message || "Failed to join the room.");
+    } finally {
+      setJoining(false);
     }
   };
 
@@ -87,10 +172,11 @@ export default function Home() {
           <div className="flex flex-col sm:flex-row justify-center items-center gap-4 w-full">
             <button
               onClick={handleGenerateCode}
+              disabled={creating}
               className="w-44 sm:w-48 font-semibold border-2 border-[#003D7C] text-[#003D7C] dark:border-[#4B8CD9] dark:text-[#4B8CD9] rounded-md px-6 py-3 
-                hover:bg-[#003D7C] hover:text-white dark:hover:bg-[#4B8CD9] dark:hover:text-black active:scale-95 transition-all duration-300 shadow-sm hover:shadow-[#003D7C]/40"
+                hover:bg-[#003D7C] hover:text-white dark:hover:bg-[#4B8CD9] dark:hover:text-black active:scale-95 transition-all duration-300 shadow-sm hover:shadow-[#003D7C]/40 disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              ⚙️ Generate Code
+              {creating ? "Generating..." : "⚙️ Generate Code"}
             </button>
 
             <input
@@ -104,14 +190,15 @@ export default function Home() {
 
             <button
               onClick={handleJoinRoom}
+              disabled={joining}
               className="w-44 sm:w-48 font-semibold border-2 border-[#EF7C00] text-[#EF7C00] rounded-md px-6 py-3 
-                hover:bg-[#EF7C00] hover:text-white active:bg-[#EF7C00]/90 transition-all duration-300 shadow-sm hover:shadow-[#EF7C00]/40"
+                hover:bg-[#EF7C00] hover:text-white active:bg-[#EF7C00]/90 transition-all duration-300 shadow-sm hover:shadow-[#EF7C00]/40 disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              🚀 Join Room
+              {joining ? "Joining..." : "🚀 Join Room"}
             </button>
           </div>
 
-          {roomCode && (
+          {roomCode && roomCode.length === 6 && (
             <p className="mt-4 text-sm text-gray-500 dark:text-gray-400">
               Share this code with your friend:{" "}
               <span className="font-bold text-[#EF7C00]">{roomCode}</span>

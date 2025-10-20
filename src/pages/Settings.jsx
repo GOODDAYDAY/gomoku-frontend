@@ -6,13 +6,26 @@ import BackgroundAnimation from "../components/BackgroundAnimation";
 
 export default function Settings() {
   const {
-    dark, setDark, sound, setSound, music, setMusic,
-    boardColor, setBoardColor, blackStone, setBlackStone, whiteStone, setWhiteStone,
+    dark,
+    setDark,
+    sound,
+    setSound,
+    music,
+    setMusic,
+    boardColor,
+    setBoardColor,
+    blackStone,
+    setBlackStone,
+    whiteStone,
+    setWhiteStone,
+    stoneStyle,
+    setStoneStyle,
+    blackEmoji,
+    setBlackEmoji,
+    whiteEmoji,
+    setWhiteEmoji,
   } = useSettings();
 
-  const [stoneStyle, setStoneStyle] = useState("classic");
-  const [blackEmoji, setBlackEmoji] = useState("⚫");
-  const [whiteEmoji, setWhiteEmoji] = useState("⚪");
   const [activePicker, setActivePicker] = useState(null); // "black" | "white" | null
 
   const themePresets = [

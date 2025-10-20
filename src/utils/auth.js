@@ -6,6 +6,7 @@
  */
 
 import { userApi } from "../api";
+import { emitAuthChange } from "./authState";
 
 // ==================== Constants ====================
 
@@ -41,6 +42,7 @@ export function saveAuthData(authData) {
     localStorage.setItem(AUTH_KEYS.EMAIL, authData.email);
   }
   localStorage.setItem(AUTH_KEYS.LOGGED_IN, "1");
+  emitAuthChange();
 }
 
 /**
@@ -64,6 +66,7 @@ export function clearAuthData() {
   Object.values(AUTH_KEYS).forEach((key) => {
     localStorage.removeItem(key);
   });
+  emitAuthChange();
 }
 
 /**
@@ -171,7 +174,7 @@ export function onAuthStateChange(callback) {
 
 // ==================== Default Export ====================
 
-export default {
+const authUtils = {
   // Storage operations
   saveAuthData,
   getAuthData,
@@ -189,3 +192,5 @@ export default {
   // Constants
   AUTH_KEYS,
 };
+
+export default authUtils;

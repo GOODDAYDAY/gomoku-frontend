@@ -17,6 +17,7 @@
     "react-scripts": "^5.0.1",
     "react-select": "^5.10.2",
     "react-select-country-list": "^2.2.3",
+    "react-toastify": "^11.0.5",
     "web-vitals": "^2.1.4",
     "workbox-core": "^7.3.0",
     "workbox-precaching": "^7.3.0",

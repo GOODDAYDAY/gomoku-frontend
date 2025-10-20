@@ -1,8 +1,9 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { toast } from "react-toastify";
 import BackgroundAnimation from "../components/BackgroundAnimation";
 import { userApi } from "../api";
+import { isAuthenticated, verifyToken as verifyAuthToken, clearAuthData } from "../utils/auth";
 
 export default function ResetPassword() {
   const navigate = useNavigate();
@@ -13,55 +14,49 @@ export default function ResetPassword() {
 
   // Form fields
   const [email, setEmail] = useState(prefillEmail);
-  const [verificationCode, setVerificationCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [canReset, setCanReset] = useState(() => isAuthenticated());
+  const [checkingSession, setCheckingSession] = useState(false);
 
-  // Verification code states
-  const [sendingCode, setSendingCode] = useState(false);
-  const [countdown, setCountdown] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
 
-  // Handle sending verification code
-  const handleSendCode = async () => {
-    const trimmedEmail = email.trim();
-
-    if (!trimmedEmail) {
-      toast.error("Please enter your email first");
+    if (!isAuthenticated()) {
+      setCanReset(false);
       return;
     }
 
-    // Validate email format
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(trimmedEmail)) {
-      toast.error("Please enter a valid email address");
-      return;
-    }
+    const verify = async () => {
+      setCheckingSession(true);
+      try {
+        const result = await verifyAuthToken();
+        if (cancelled) return;
+        if (result?.valid) {
+          setEmail((prev) => prev || result.email || "");
+          setCanReset(true);
+        } else {
+          setCanReset(false);
+        }
+      } catch {
+        if (!cancelled) {
+          setCanReset(false);
+        }
+      } finally {
+        if (!cancelled) {
+          setCheckingSession(false);
+        }
+      }
+    };
 
-    setSendingCode(true);
-    try {
-      await userApi.sendEmailVerification(trimmedEmail);
-      toast.success("Verification code sent to your email!");
-
-      // Start countdown (60 seconds)
-      setCountdown(60);
-      const timer = setInterval(() => {
-        setCountdown((prev) => {
-          if (prev <= 1) {
-            clearInterval(timer);
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    } catch (err) {
-      toast.error(err.message || "Failed to send verification code");
-    } finally {
-      setSendingCode(false);
-    }
-  };
+    verify();
+    return () => {
+      cancelled = true;
+    };
+  }, [prefillEmail]);
 
   const handleResetPassword = async (e) => {
     e.preventDefault();
@@ -69,33 +64,33 @@ export default function ResetPassword() {
     setLoading(true);
 
     try {
+      if (!canReset) {
+        throw new Error("Please sign in before resetting your password.");
+      }
       const trimmedEmail = email.trim();
-      const trimmedCode = verificationCode.trim();
+      const trimmedPassword = newPassword.trim();
+      const trimmedConfirm = confirmPassword.trim();
 
       // Validation
       if (!trimmedEmail) {
         throw new Error("Email cannot be empty");
       }
-      if (!trimmedCode) {
-        throw new Error("Verification code cannot be empty");
-      }
-      if (!newPassword) {
+      if (!trimmedPassword) {
         throw new Error("New password cannot be empty");
       }
-      if (newPassword !== confirmPassword) {
+      if (trimmedPassword !== trimmedConfirm) {
         throw new Error("Passwords do not match");
       }
-      if (newPassword.length < 6) {
+      if (trimmedPassword.length < 6) {
         throw new Error("Password must be at least 6 characters");
       }
 
       // Call reset password API
       await userApi.resetPassword({
-        email: trimmedEmail,
-        newPassword,
-        verificationCode: trimmedCode,
+        newPassword: trimmedPassword,
       });
 
+      clearAuthData();
       toast.success("Password reset successfully! Please login with your new password.");
       navigate("/login");
     } catch (err) {
@@ -133,6 +128,18 @@ export default function ResetPassword() {
             </div>
           )}
 
+          {checkingSession && (
+            <div className="text-sm text-blue-600 dark:text-blue-300 bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 px-3 py-2 rounded">
+              Verifying your session...
+            </div>
+          )}
+
+          {!checkingSession && !canReset && (
+            <div className="text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 px-3 py-2 rounded">
+              You need to sign in before you can reset your password.
+            </div>
+          )}
+
           {/* Email */}
           <div>
             <label className="text-sm font-medium mb-1 block text-gray-600 dark:text-gray-300">
@@ -144,35 +151,10 @@ export default function ResetPassword() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              disabled={!!prefillEmail} // Disable if auto-filled
+              disabled={!canReset}
+              readOnly={!canReset}
               className="w-full px-3 py-2 border-2 border-gray-300 dark:border-gray-700 rounded-md bg-gray-50 dark:bg-gray-800 focus:ring-2 focus:ring-[#EF7C00] focus:outline-none transition-all disabled:opacity-60 disabled:cursor-not-allowed"
             />
-          </div>
-
-          {/* Verification Code */}
-          <div>
-            <label className="text-sm font-medium mb-1 block text-gray-600 dark:text-gray-300">
-              Verification Code
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                placeholder="Enter 6-digit code"
-                value={verificationCode}
-                onChange={(e) => setVerificationCode(e.target.value)}
-                maxLength={6}
-                required
-                className="flex-1 px-3 py-2 border-2 border-gray-300 dark:border-gray-700 rounded-md bg-gray-50 dark:bg-gray-800 focus:ring-2 focus:ring-[#EF7C00] focus:outline-none transition-all"
-              />
-              <button
-                type="button"
-                onClick={handleSendCode}
-                disabled={sendingCode || countdown > 0}
-                className="px-4 py-2 bg-[#003D7C] text-white rounded-md hover:bg-[#EF7C00] transition-all disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap text-sm font-medium"
-              >
-                {sendingCode ? "Sending..." : countdown > 0 ? `${countdown}s` : "Send Code"}
-              </button>
-            </div>
           </div>
 
           {/* New Password */}
@@ -210,7 +192,7 @@ export default function ResetPassword() {
           {/* Button */}
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || !canReset}
             className="w-full bg-gradient-to-r from-[#003D7C] to-[#EF7C00] hover:from-[#EF7C00] hover:to-[#FFD166] text-white font-semibold py-2 rounded-md shadow-md hover:shadow-lg transition-all duration-300 disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {loading ? "Resetting..." : "Reset Password"}
