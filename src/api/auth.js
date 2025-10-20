@@ -16,7 +16,7 @@ async function registerUser({ email, nickname, password, country, gender }) {
   const username = (nickname || "").trim();
   const payload = {
     email: (email || "").trim(),
-    username, // align with backend expecting 'username'
+    nickname: username, // backend expects 'nickname'
     encryptedPassword: cipherB64,
     country,
     gender: typeof gender === "string" ? (gender === "Male" ? 1 : gender === "Female" ? 2 : 0) : gender,
@@ -31,7 +31,10 @@ async function loginUser({ email, password }) {
 
   const cipherB64 = rsaEncryptPkcs1v15(pem, password);
 
-  const payload = { email, encryptedPassword: cipherB64 };
+  const payload = {
+    username: (email || "").trim(),
+    encryptedPassword: cipherB64,
+  };
   const res = await api.post("/api/user/login", payload);
   return res?.data || res;
 }
