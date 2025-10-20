@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import BackgroundAnimation from "../components/BackgroundAnimation";
+import { authApi } from "../api/auth";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -13,9 +14,25 @@ export default function Login() {
 
   const handleLogin = async (e) => {
     e.preventDefault();
-    localStorage.setItem("loggedIn", "1");
-    alert("✅ Login successful!");
-    navigate("/");
+    setError("");
+    setLoading(true);
+    try {
+      const result = await authApi.loginUser({ email, password });
+      const data = result?.data || result;
+      if (data?.userId) {
+        localStorage.setItem("userId", String(data.userId));
+      }
+      if (data?.token) {
+        localStorage.setItem("token", data.token);
+      }
+      localStorage.setItem("loggedIn", "1");
+      alert("✅ Login successful!");
+      navigate("/");
+    } catch (err) {
+      setError(err.message || "Login failed");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (

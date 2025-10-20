@@ -1,7 +1,5 @@
 import React, { useState, useEffect } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
-import { toast } from "react-toastify";
-import { isAuthenticated, logout, onAuthStateChange } from "../utils/auth";
 
 export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -11,11 +9,11 @@ export default function Navbar() {
   const isHome = location.pathname === "/";
 
   useEffect(() => {
-    // Listen to auth state changes across tabs/components
-    const cleanup = onAuthStateChange((authenticated) => {
-      setIsLoggedIn(authenticated);
-    });
-    return cleanup;
+    // Update login status dynamically when localStorage changes
+    const handleStorageChange = () =>
+      setIsLoggedIn(localStorage.getItem("loggedIn") === "1");
+    window.addEventListener("storage", handleStorageChange);
+    return () => window.removeEventListener("storage", handleStorageChange);
   }, []);
 
   const navItems = [
@@ -27,19 +25,10 @@ export default function Navbar() {
 
   const handleLoginClick = async () => {
     if (isLoggedIn) {
-      try {
-        // Call backend logout API and clear local auth data
-        await logout();
-        setIsLoggedIn(false);
-        toast.info("You have been logged out.");
-        navigate("/");
-      } catch (error) {
-        // Even if API call fails, local data is cleared
-        console.error("Logout error:", error);
-        setIsLoggedIn(false);
-        toast.warning("Logged out locally.");
-        navigate("/");
-      }
+      localStorage.removeItem("loggedIn");
+      setIsLoggedIn(false);
+      alert("You have been logged out.");
+      navigate("/");
     } else {
       navigate("/login");
     }

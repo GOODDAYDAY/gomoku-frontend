@@ -4,8 +4,7 @@ import { toast } from "react-toastify";
 import Select from "react-select";
 import countryList from "react-select-country-list";
 import BackgroundAnimation from "../components/BackgroundAnimation";
-import { userApi } from "../api";
-import { saveAuthData } from "../utils/auth";
+import { authApi } from "../api/auth";
 
 export default function Signup() {
   const navigate = useNavigate();
@@ -71,20 +70,23 @@ export default function Signup() {
     setError("");
     setLoading(true);
     try {
+      const trimmedNick = nickname.trim();
+      const trimmedEmail = email.trim();
+      if (!trimmedNick) {
+        throw new Error("Nickname/Username cannot be empty");
+      }
+      if (!trimmedEmail) {
+        throw new Error("Email cannot be empty");
+      }
       await authApi.registerUser({
-        email,
-        nickname,
+        email: trimmedEmail,
+        nickname: trimmedNick,
         password,
         country: country?.label,
         gender,
-        verificationCode: verificationCode.trim() || undefined,
       });
-
-      // Registration now returns token, auto-login using auth utils
-      const data = result?.data || result;
-      saveAuthData(data);
-
-      toast.success("Account created successfully! Welcome!");
+      localStorage.setItem("loggedIn", "1");
+      alert("🎉 Account created successfully!");
       navigate("/");
     } catch (err) {
       setError(err.message || "Registration failed");
