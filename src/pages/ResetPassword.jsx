@@ -4,6 +4,7 @@ import { toast } from "react-toastify";
 import BackgroundAnimation from "../components/BackgroundAnimation";
 import { userApi } from "../api";
 import { isAuthenticated, verifyToken as verifyAuthToken, clearAuthData } from "../utils/auth";
+import { getErrorMessage } from "../utils/errorMessages";
 
 export default function ResetPassword() {
   const navigate = useNavigate();
@@ -94,7 +95,9 @@ export default function ResetPassword() {
       toast.success("Password reset successfully! Please login with your new password.");
       navigate("/login");
     } catch (err) {
-      setError(err.message || "Failed to reset password");
+      const errorMsg = getErrorMessage(err);
+      setError(errorMsg);
+      toast.error(errorMsg);
     } finally {
       setLoading(false);
     }

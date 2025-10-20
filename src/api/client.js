@@ -1,6 +1,26 @@
 // Simple API client using fetch
-// Hard-coded API base per deployment requirement
-const API_BASE = "https://test-api-gomoku.goodyhao.me";
+// API base URL based on environment
+const getApiBase = () => {
+  const env = process.env.REACT_APP_ENV;
+
+  switch (env) {
+    case 'development':
+      return 'http://127.0.0.1:8083';
+    case 'test':
+      return 'https://test-api-gomoku.goodyhao.me';
+    case 'production':
+      return 'https://api-gomoku.goodyhao.me';
+    default:
+      // Default to local development
+      return 'http://127.0.0.1:8083';
+  }
+};
+
+const API_BASE = getApiBase();
+
+// Log current API base for debugging
+console.log(`[API Client] Environment: ${process.env.REACT_APP_ENV || 'default (development)'}`);
+console.log(`[API Client] Using API Base: ${API_BASE}`);
 
 async function request(path, { method = "GET", headers = {}, body } = {}) {
   const token =
@@ -27,12 +47,23 @@ async function request(path, { method = "GET", headers = {}, body } = {}) {
   const contentType = res.headers.get("content-type") || "";
   const data = contentType.includes("application/json") ? await res.json().catch(() => ({})) : await res.text();
 
-  // Handle HTTP errors and logical ApiResult errors
+  // Handle HTTP errors
   if (!res.ok) {
-    const message = data?.message || data?.error || res.statusText || "Request failed";
+    const message = data?.errorMsg || data?.message || data?.error || res.statusText || "Request failed";
     const err = new Error(message);
     err.status = res.status;
     err.data = data;
+    err.errorCode = data?.errorCode;
+    throw err;
+  }
+
+  // Handle backend business logic errors (ApiResult with success: false)
+  if (data && typeof data === "object" && data.success === false) {
+    const message = data.errorMsg || data.message || data.error || `Error ${data.errorCode || "occurred"}`;
+    const err = new Error(message);
+    err.status = res.status;
+    err.data = data;
+    err.errorCode = data.errorCode;
     throw err;
   }
 

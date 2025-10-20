@@ -4,12 +4,8 @@ import { toast } from "react-toastify";
 import Select from "react-select";
 import countryList from "react-select-country-list";
 import BackgroundAnimation from "../components/BackgroundAnimation";
-<<<<<<< HEAD
-import { authApi } from "../api/auth";
-import { emitAuthChange } from "../utils/authState";
-=======
 import { userApi } from "../api";
->>>>>>> feature/api/gaming
+import { getErrorMessage } from "../utils/errorMessages";
 
 export default function Signup() {
   const navigate = useNavigate();
@@ -39,42 +35,22 @@ export default function Signup() {
       if (!trimmedEmail) {
         throw new Error("Email cannot be empty");
       }
-<<<<<<< HEAD
-      const registerData = await authApi.registerUser({
-=======
       if (!trimmedPassword || trimmedPassword.length < 6) {
         throw new Error("Password must be at least 6 characters long");
       }
       await userApi.register({
->>>>>>> feature/api/gaming
         email: trimmedEmail,
         nickname: trimmedNick,
         password: trimmedPassword,
         country: country?.label,
         gender,
       });
-<<<<<<< HEAD
-      // Auto-login after successful registration
-      const loginData = await authApi.loginUser({ email: trimmedEmail, password });
-      const session = loginData?.data || loginData;
-      const registered = registerData?.data || registerData;
-      const resolvedUserId = session?.userId || registered?.userId;
-      if (resolvedUserId) {
-        localStorage.setItem("userId", String(resolvedUserId));
-      }
-      if (session?.token) {
-        localStorage.setItem("token", session.token);
-      }
-      localStorage.setItem("loggedIn", "1");
-      emitAuthChange();
-      alert("🎉 Account created successfully!");
-      navigate("/");
-=======
       toast.success("Account created successfully! Please sign in.");
       navigate("/login");
->>>>>>> feature/api/gaming
     } catch (err) {
-      setError(err.message || "Registration failed");
+      const errorMsg = getErrorMessage(err);
+      setError(errorMsg);
+      toast.error(errorMsg);
     } finally {
       setLoading(false);
     }
@@ -84,7 +60,7 @@ export default function Signup() {
     <div className="relative min-h-screen flex flex-col items-center justify-center overflow-hidden bg-[#F1F1F1] dark:bg-[#0D1B2A] text-[#2F2F2F] dark:text-gray-100">
       <BackgroundAnimation stoneCount={24} intensity={10} />
 
-      {/* 🟧 Header */}
+      {/* Header */}
       <div className="relative z-10 text-center mb-8">
         <h1 className="text-5xl sm:text-6xl font-extrabold tracking-wide mb-2">
           <span className="text-[#EF7C00]">G</span>
@@ -95,7 +71,7 @@ export default function Signup() {
         </p>
       </div>
 
-      {/* 🧾 Sign-Up Card */}
+      {/* Sign-Up Card */}
       <div className="relative z-10 bg-white dark:bg-[#0F2538] rounded-2xl shadow-2xl p-8 w-full max-w-md border border-[#EF7C00]/30 backdrop-blur-md">
         <h2 className="text-2xl font-bold text-center mb-6 bg-gradient-to-r from-[#003D7C] to-[#EF7C00] bg-clip-text text-transparent">
           Sign Up
@@ -213,12 +189,12 @@ export default function Signup() {
   );
 }
 
-/* 🌍 Flag helper */
+/* Flag helper */
 function getFlag(code) {
   return String.fromCodePoint(...[...code.toUpperCase()].map((c) => 127397 + c.charCodeAt()));
 }
 
-/* 🎨 react-select style */
+/* react-select style */
 const selectStyle = {
   control: (base) => ({
     ...base,
