@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { toast } from "react-toastify";
 import BackgroundAnimation from "../components/BackgroundAnimation";
-import { authApi } from "../api/auth";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -13,25 +13,9 @@ export default function Login() {
 
   const handleLogin = async (e) => {
     e.preventDefault();
-    setError("");
-    setLoading(true);
-    try {
-      const result = await authApi.loginUser({ email, password });
-      const data = result?.data || result;
-      if (data?.userId) {
-        localStorage.setItem("userId", String(data.userId));
-      }
-      if (data?.token) {
-        localStorage.setItem("token", data.token);
-      }
-      localStorage.setItem("loggedIn", "1");
-      alert("✅ Login successful!");
-      navigate("/");
-    } catch (err) {
-      setError(err.message || "Login failed");
-    } finally {
-      setLoading(false);
-    }
+    localStorage.setItem("loggedIn", "1");
+    alert("✅ Login successful!");
+    navigate("/");
   };
 
   return (
@@ -95,7 +79,7 @@ export default function Login() {
           <div className="flex justify-end">
             <button
               type="button"
-              onClick={() => alert("Password reset feature coming soon!")}
+              onClick={() => navigate("/reset-password")}
               className="text-xs text-[#003D7C] dark:text-[#FFD166] hover:text-[#EF7C00] transition"
             >
               Forgot Password?

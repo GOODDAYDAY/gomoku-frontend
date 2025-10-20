@@ -1,0 +1,223 @@
+/**
+ * User API Module
+ *
+ * Contains all user-related API requests
+ * Reference backend API docs: gomuku-backend/user/
+ */
+
+import { api } from "../client";
+import { rsaEncryptPkcs1v15 } from "../utils/rsa";
+
+// ==================== Public APIs (No authentication required) ====================
+
+/**
+ * Get RSA public key for password encryption
+ * @returns {Promise<string>} Public key in PEM format
+ *
+ * Backend endpoint: GET /api/user/public-key
+ * Response format: ApiResult<String>
+ */
+export async function getPublicKey() {
+  const res = await api.get("/api/user/public-key");
+  return res?.data || res;
+}
+
+/**
+ * User registration
+ * @param {Object} params - Registration parameters
+ * @param {string} params.email - Email address (required, max 128 chars)
+ * @param {string} params.nickname - Nickname (required, 2-64 chars, unique)
+ * @param {string} params.password - Plain text password (required, will be auto-encrypted)
+ * @param {string} [params.avatarUrl] - Avatar URL (optional, max 255 chars)
+ * @param {string} [params.avatarBase64] - Base64 encoded avatar (optional)
+ * @param {string} [params.country] - Country (optional, max 64 chars)
+ * @param {number|string} [params.gender] - Gender (optional, 0=unknown, 1=male, 2=female, or string "Male"/"Female"/"Other")
+ * @param {string} [params.verificationCode] - Email verification code (optional, 6 digits)
+ * @returns {Promise<Object>} Registration response with token (auto-login)
+ *
+ * Backend endpoint: POST /api/user/register
+ * Request body: UserRegisterRequest
+ * Response format: ApiResult<UserRegisterResponse>
+ *
+ * Response fields:
+ * - userId: User ID
+ * - email: Email address
+ * - nickname: Nickname
+ * - avatarUrl: Avatar URL
+ * - country: Country
+ * - gender: Gender (0/1/2)
+ * - status: Status (0=inactive, 1=active, 2=disabled, 3=deleted)
+ * - createdAt: Creation timestamp
+ * - token: JWT Token (for auto-login after registration)
+ */
+export async function register(params) {
+  const { email, nickname, password, avatarUrl, avatarBase64, country, gender, verificationCode } = params;
+
+  // Get RSA public key
+  const publicKey = await getPublicKey();
+
+  // Encrypt password
+  const encryptedPassword = rsaEncryptPkcs1v15(publicKey, password);
+
+  // Handle gender field: supports string "Male"/"Female"/"Other" or number 0/1/2
+  let genderValue = gender;
+  if (typeof gender === "string") {
+    const genderMap = {
+      "Male": 1,
+      "Female": 2,
+      "Other": 0,
+    };
+    genderValue = genderMap[gender] !== undefined ? genderMap[gender] : 0;
+  }
+
+  const payload = {
+    email: (email || "").trim(),
+    nickname: (nickname || "").trim(),
+    encryptedPassword,
+    ...(avatarUrl && { avatarUrl }),
+    ...(avatarBase64 && { avatarBase64 }),
+    ...(country && { country }),
+    ...(genderValue !== undefined && { gender: genderValue }),
+    ...(verificationCode && { verificationCode }),
+  };
+
+  const res = await api.post("/api/user/register", payload);
+  return res?.data || res;
+}
+
+/**
+ * User login
+ * @param {Object} params - Login parameters
+ * @param {string} params.username - Username (email or nickname, required)
+ * @param {string} params.password - Plain text password (required, will be auto-encrypted)
+ * @returns {Promise<Object>} Login response
+ *
+ * Backend endpoint: POST /api/user/login
+ * Request body: UserLoginRequest
+ * Response format: ApiResult<UserLoginResponse>
+ *
+ * Response fields:
+ * - userId: User ID
+ * - email: Email address
+ * - nickname: Nickname
+ * - avatarUrl: Avatar URL
+ * - token: JWT Token
+ */
+export async function login(params) {
+  const { username, password } = params;
+
+  // Get RSA public key
+  const publicKey = await getPublicKey();
+
+  // Encrypt password
+  const encryptedPassword = rsaEncryptPkcs1v15(publicKey, password);
+
+  const payload = {
+    username: (username || "").trim(),
+    encryptedPassword,
+  };
+
+  const res = await api.post("/api/user/login", payload);
+  return res?.data || res;
+}
+
+/**
+ * Send email verification code
+ * @param {string} email - Email address
+ * @returns {Promise<string>} Success message
+ *
+ * Backend endpoint: POST /api/user/verify/send-email/send
+ * Request body: UserEmailVerifyRequest
+ * Response format: String (plain text)
+ */
+export async function sendEmailVerification(email) {
+  const payload = { email: (email || "").trim() };
+  const res = await api.post("/api/user/verify/send-email/send", payload);
+  return res;
+}
+
+// ==================== Protected APIs (Requires JWT Token) ====================
+
+/**
+ * Verify JWT token validity
+ * @returns {Promise<Object>} Verification response
+ *
+ * Backend endpoint: GET /api/user/verify
+ * Request headers: Authorization: Bearer <JWT_TOKEN>
+ * Response format: ApiResult<UserVerifyResponse>
+ *
+ * Response fields:
+ * - userId: User ID
+ * - email: Email address
+ * - nickname: Nickname
+ * - valid: Whether token is valid
+ */
+export async function verifyToken() {
+  const res = await api.get("/api/user/verify");
+  return res?.data || res;
+}
+
+/**
+ * Reset password (PUBLIC API - no authentication required)
+ * Supports two scenarios:
+ * 1. Forgot password (user not logged in): manually input email
+ * 2. Change password (user logged in): email auto-filled from current session
+ *
+ * @param {Object} params - Reset password parameters
+ * @param {string} params.email - Email address (required)
+ * @param {string} params.newPassword - New password (plain text, required, will be auto-encrypted)
+ * @param {string} params.verificationCode - Email verification code (required, 6 digits)
+ * @returns {Promise<void>}
+ *
+ * Backend endpoint: POST /api/user/reset-password
+ * Request body: UserResetPasswordRequest
+ * Response format: ApiResult<Void>
+ */
+export async function resetPassword(params) {
+  const { email, newPassword, verificationCode } = params;
+
+  // Get RSA public key
+  const publicKey = await getPublicKey();
+
+  // Encrypt new password
+  const encryptedNewPassword = rsaEncryptPkcs1v15(publicKey, newPassword);
+
+  const payload = {
+    email: (email || "").trim(),
+    encryptedNewPassword,
+    verificationCode: (verificationCode || "").trim(),
+  };
+
+  const res = await api.post("/api/user/reset-password", payload);
+  return res?.data || res;
+}
+
+/**
+ * User logout
+ * @returns {Promise<void>}
+ *
+ * Backend endpoint: POST /api/user/logout
+ * Request headers: Authorization: Bearer <JWT_TOKEN>, X-USER-ID: <USER_ID>
+ * Response format: ApiResult<Void>
+ *
+ * Note: Requires authenticated state, userId will be extracted from token
+ */
+export async function logout() {
+  const res = await api.post("/api/user/logout");
+  return res?.data || res;
+}
+
+// ==================== Default Export ====================
+
+export default {
+  // Public APIs
+  getPublicKey,
+  register,
+  login,
+  sendEmailVerification,
+
+  // Protected APIs
+  verifyToken,
+  resetPassword,
+  logout,
+};

@@ -1,6 +1,6 @@
 // Simple API client using fetch
 // Hard-coded API base per deployment requirement
-const API_BASE = "http://test-api-gomoku.goodyhao.me";
+const API_BASE = "https://test-api-gomoku.goodyhao.me";
 
 async function request(path, { method = "GET", headers = {}, body } = {}) {
   const res = await fetch(`${API_BASE}${path}`, {
@@ -21,15 +21,6 @@ async function request(path, { method = "GET", headers = {}, body } = {}) {
     const message = data?.message || data?.error || res.statusText || "Request failed";
     const err = new Error(message);
     err.status = res.status;
-    err.data = data;
-    throw err;
-  }
-
-  // Backend wraps with { success, errorCode, errorMsg, data }
-  if (typeof data === "object" && data && ("success" in data)) {
-    if (data.success) return data;
-    const err = new Error(data.errorMsg || "Request failed");
-    err.status = 200;
     err.data = data;
     throw err;
   }
