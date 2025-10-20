@@ -8,6 +8,7 @@ import { LoaderProvider } from "./context/LoaderContext";
 import Navbar from "./components/Navbar";
 import InstallPrompt from "./components/InstallPrompt";
 import BackgroundMusic from "./components/BackgroundMusic";
+import SoundEffectsBridge from "./components/SoundEffectsBridge";
 
 import Loader from "./pages/Loader";
 import Home from "./pages/Home";
@@ -19,6 +20,7 @@ import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import ResetPassword from "./pages/ResetPassword";
 import Credits from "./pages/Credits";
+import NotFound from "./pages/NotFound";
 
 export default function App() {
   return (
@@ -27,6 +29,7 @@ export default function App() {
         <Router>
           <AppContent />
           <BackgroundMusic />
+          <SoundEffectsBridge />
           <InstallPrompt />
           <ToastContainer
             position="top-left"
@@ -153,6 +156,14 @@ function AppContent() {
                     element={
                       <PageTransition>
                         <Credits />
+                      </PageTransition>
+                    }
+                  />
+                  <Route
+                    path="*"
+                    element={
+                      <PageTransition>
+                        <NotFound />
                       </PageTransition>
                     }
                   />

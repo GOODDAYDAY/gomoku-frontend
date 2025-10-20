@@ -1,12 +1,13 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import SectionCard from "../components/SectionCard";
 import { Edit2, Mail, Lock, User, CheckCircle } from "lucide-react";
 import Select from "react-select";
 import countryList from "react-select-country-list";
 import BackgroundAnimation from "../components/BackgroundAnimation";
 import { fetchUserRank } from "../api/leaderboard";
-import { fetchCurrentUser } from "../api/user";
+import { userApi } from "../api";
 import { addAuthChangeListener } from "../utils/authState";
+import { useNavigate } from "react-router-dom";
 
 function createEmptyStats() {
   return {
@@ -168,11 +169,8 @@ export default function Profile() {
   const [avatarSeed, setAvatarSeed] = useState("gomoku");
   const [nickname, setNickname] = useState("");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [emailOtp, setEmailOtp] = useState("");
-  const [passOtp, setPassOtp] = useState("");
   const [emailOtpSent, setEmailOtpSent] = useState(false);
-  const [passOtpSent, setPassOtpSent] = useState(false);
   const [country, setCountry] = useState({ label: "Singapore", value: "SG" });
   const [userId, setUserId] = useState("");
   const [showPopup, setShowPopup] = useState(false);
@@ -221,7 +219,7 @@ export default function Profile() {
       setProfileError("");
       try {
         const [userData, rankData] = await Promise.all([
-          fetchCurrentUser().catch((err) => {
+          userApi.verifyToken().catch((err) => {
             throw err;
           }),
           fetchUserRank("Season").catch((err) => {
@@ -286,24 +284,19 @@ export default function Profile() {
   };
 
   // OTP handlers
-  const sendOtp = (type) => {
-    if (type === "email") setEmailOtpSent(true);
-    else setPassOtpSent(true);
+  const sendOtp = () => {
+    setEmailOtpSent(true);
     alert("OTP sent successfully!");
   };
 
-  const verifyOtp = (type) => {
-    const value = type === "email" ? emailOtp : passOtp;
-    if (value === "123456") {
-      alert(`${type.toUpperCase()} verified successfully!`);
-      if (type === "email") {
-        setEmailOtp("");
-        setEmailOtpSent(false);
-      } else {
-        setPassOtp("");
-        setPassOtpSent(false);
-      }
-    } else alert("Invalid OTP");
+  const verifyOtp = () => {
+    if (emailOtp === "123456") {
+      alert("EMAIL verified successfully!");
+      setEmailOtp("");
+      setEmailOtpSent(false);
+    } else {
+      alert("Invalid OTP");
+    }
   };
 
   const handleSaveChanges = () => {
@@ -449,8 +442,8 @@ export default function Profile() {
           otp={emailOtp}
           setOtp={setEmailOtp}
           otpSent={emailOtpSent}
-          sendOtp={() => sendOtp("email")}
-          verifyOtp={() => verifyOtp("email")}
+          onSend={sendOtp}
+          onVerify={verifyOtp}
         />
       </SectionCard>
 
@@ -494,12 +487,12 @@ export default function Profile() {
 }
 
 /* 📩 Reusable OTP block */
-function OtpBlock({ otp, setOtp, otpSent, sendOtp, verifyOtp }) {
+function OtpBlock({ otp, setOtp, otpSent, onSend, onVerify }) {
   return (
     <div className="flex justify-end mt-3">
       {!otpSent ? (
         <button
-          onClick={sendOtp}
+          onClick={onSend}
           className="text-xs px-3 py-1 rounded-md bg-[#003D7C] hover:bg-[#EF7C00] text-white transition-all"
         >
           Send OTP
@@ -514,7 +507,7 @@ function OtpBlock({ otp, setOtp, otpSent, sendOtp, verifyOtp }) {
             className="w-24 px-2 py-1 text-sm border rounded bg-white dark:bg-gray-800 dark:border-gray-700"
           />
           <button
-            onClick={verifyOtp}
+            onClick={onVerify}
             className="text-xs px-3 py-1 rounded-md bg-[#EF7C00] text-white transition-all"
           >
             Verify

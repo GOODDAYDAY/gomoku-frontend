@@ -1,27 +1,128 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { toast } from "react-toastify";
 import SectionCard from "../components/SectionCard";
 import { useSettings } from "../context/SettingsContext";
 import BackgroundAnimation from "../components/BackgroundAnimation";
-import { Volume2, VolumeX, Mic, MicOff, Settings } from "lucide-react";
+import {
+  Volume2,
+  VolumeX,
+  Mic,
+  MicOff,
+  Settings,
+  LogOut,
+  Handshake,
+  ShieldOff,
+  RotateCcw,
+  PlayCircle,
+} from "lucide-react";
+import { lobbyApi, gameApi } from "../api";
+import { getAuthData, isAuthenticated } from "../utils/auth";
+
+const BOARD_DEFAULT_SIZE = 15;
+const POLL_INTERVAL_MS = 2000;
+
+const createEmptyBoard = (size = BOARD_DEFAULT_SIZE) =>
+  Array.from({ length: size }, () => Array.from({ length: size }, () => null));
+
+const mapBoardSnapshot = (snapshot) => {
+  if (!snapshot || !Array.isArray(snapshot.board)) {
+    return createEmptyBoard(snapshot?.boardSize || BOARD_DEFAULT_SIZE);
+  }
+  return snapshot.board.map((row) =>
+    row.map((value) => {
+      if (value === 1) return "black";
+      if (value === 2) return "white";
+      return null;
+    })
+  );
+};
+
+const statusLabel = (status) => {
+  switch (status) {
+    case "WAITING":
+      return "Waiting for players";
+    case "PLAYING":
+      return "Game in progress";
+    case "FINISHED":
+      return "Game finished";
+    default:
+      return status || "Unknown";
+  }
+};
+
+const colorLabel = (color) => {
+  if (color === "black") return "Black";
+  if (color === "white") return "White";
+  return "TBD";
+};
+
+function hexToRgb(hex) {
+  const normalized = hex?.replace("#", "");
+  if (!normalized || normalized.length < 6) return { r: 255, g: 255, b: 255 };
+  const bigint = parseInt(normalized.substring(0, 6), 16);
+  return {
+    r: (bigint >> 16) & 255,
+    g: (bigint >> 8) & 255,
+    b: bigint & 255,
+  };
+}
+
+function isColorDark(hex) {
+  const { r, g, b } = hexToRgb(hex);
+  // Perceived brightness
+  const brightness = (r * 299 + g * 587 + b * 114) / 1000;
+  return brightness < 140;
+}
+
+function stoneSurface(style, baseColor) {
+  if (style === "pattern") {
+    return `radial-gradient(circle at 30% 30%, ${baseColor} 0%, ${baseColor} 55%, rgba(0,0,0,0.45) 100%)`;
+  }
+  return baseColor;
+}
 
 export default function GameRoom() {
-  const { boardColor, blackStone, whiteStone, sound } = useSettings();
+  const {
+    boardColor,
+    blackStone,
+    whiteStone,
+    stoneStyle,
+    blackEmoji,
+    whiteEmoji,
+    sound,
+  } = useSettings();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const locationState = useMemo(() => location.state || {}, [location.state]);
 
-  // === Board math: EXACT 15×15 intersections ===
-  const INTERSECTIONS = 15;
-  const STEPS = INTERSECTIONS - 1;
-  const STEP_PCT = 100 / STEPS;
-  const EDGE_PADDING_PCT = STEP_PCT / 2;
-  const HITBOX_PCT = STEP_PCT;
+  const roomCode = useMemo(() => {
+    if (locationState.roomCode) {
+      return String(locationState.roomCode);
+    }
+    const params = new URLSearchParams(location.search);
+    return params.get("room") || "";
+  }, [locationState.roomCode, location.search]);
 
-  const [board, setBoard] = useState(
-    Array(INTERSECTIONS)
-      .fill()
-      .map(() => Array(INTERSECTIONS).fill(null))
-  );
-  const [currentPlayer, setCurrentPlayer] = useState("black");
+  const authData = getAuthData();
+  const derivedPlayerId = locationState.playerId || authData.userId || null;
+  const playerId = derivedPlayerId ? Number(derivedPlayerId) : null;
+  const roomId =
+    roomCode && !Number.isNaN(Number(roomCode)) ? Number(roomCode) : null;
+
+  const [gameState, setGameState] = useState(null);
+  const [lobbyStatus, setLobbyStatus] = useState("waiting");
+  const [knownPlayers, setKnownPlayers] = useState([]);
+  const [loadingGame, setLoadingGame] = useState(true);
+  const [gameError, setGameError] = useState("");
+
   const [hoverCell, setHoverCell] = useState(null);
-
   const [isMuted, setIsMuted] = useState(!sound);
   const [micOn, setMicOn] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -29,32 +130,328 @@ export default function GameRoom() {
   const [input, setInput] = useState("");
   const [emote, setEmote] = useState(null);
 
-  const [timerBlack, setTimerBlack] = useState(30);
-  const [timerWhite, setTimerWhite] = useState(30);
-  const timerRef = useRef();
+  const [readying, setReadying] = useState(false);
+  const [surrendering, setSurrendering] = useState(false);
+  const [requestingUndo, setRequestingUndo] = useState(false);
+  const [proposingDraw, setProposingDraw] = useState(false);
 
-  // Timer logic
+  const pollTimerRef = useRef(null);
+  const pollCallbackRef = useRef(() => {});
+  const lastOutcomeRef = useRef(null);
+
+  // Redirect if missing critical info
   useEffect(() => {
-    timerRef.current = setInterval(() => {
-      if (currentPlayer === "black") setTimerBlack((t) => (t > 0 ? t - 1 : 0));
-      else setTimerWhite((t) => (t > 0 ? t - 1 : 0));
-    }, 1000);
-    return () => clearInterval(timerRef.current);
-  }, [currentPlayer]);
+    if (!roomCode) {
+      toast.error("Missing room information. Returning home.");
+      navigate("/");
+    }
+  }, [roomCode, navigate]);
 
-  const handleMove = (r, c) => {
-    if (board[r][c]) return;
-    const newBoard = board.map((row) => [...row]);
-    newBoard[r][c] = currentPlayer;
-    setBoard(newBoard);
-    setCurrentPlayer((p) => (p === "black" ? "white" : "black"));
-    if (sound && !isMuted) new Audio("/sounds/place.wav").play();
+  useEffect(() => {
+    if (!playerId) {
+      if (!isAuthenticated()) {
+        toast.error("Please sign in to play Gomoku.");
+        navigate("/login");
+      } else {
+        toast.error("Unable to determine your player ID. Returning home.");
+        navigate("/");
+      }
+    }
+  }, [playerId, navigate]);
+
+  useEffect(() => {
+    setLobbyStatus(locationState.lobbyStatus || "waiting");
+    setKnownPlayers(
+      Array.isArray(locationState.players) ? locationState.players : []
+    );
+    setGameState(null);
+    setMessages([]);
+    setEmote(null);
+    setMenuOpen(false);
+    setHoverCell(null);
+  }, [locationState, roomCode]);
+
+  useEffect(() => {
+    setIsMuted(!sound);
+  }, [sound]);
+
+  // Poll backend for game state
+  useEffect(() => {
+    if (!roomId || !playerId) {
+      setLoadingGame(false);
+      return;
+    }
+
+    let cancelled = false;
+
+    const poll = async (scheduleNext = true) => {
+      try {
+        const state = await gameApi.fetchGameState(roomId, playerId);
+        if (cancelled) {
+          return;
+        }
+        setGameState(state);
+        setLobbyStatus((prev) => prev || "matched");
+        const players = [];
+        if (state?.blackPlayerId) {
+          players.push(String(state.blackPlayerId));
+        }
+        if (state?.whitePlayerId) {
+          players.push(String(state.whitePlayerId));
+        }
+        if (players.length > 0) {
+          setKnownPlayers(players);
+        }
+        setGameError("");
+      } catch (err) {
+        if (cancelled) {
+          return;
+        }
+        if (err?.status === 404) {
+          // No game document yet; waiting for both players to ready
+          setGameState(null);
+          setGameError("");
+        } else if (err?.status === 401 || err?.status === 403) {
+          setGameError("Access denied. Please rejoin the room from the lobby.");
+        } else {
+          setGameError(err?.message || "Failed to load game state.");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingGame(false);
+          if (scheduleNext) {
+            pollTimerRef.current = setTimeout(
+              () => poll(true),
+              POLL_INTERVAL_MS
+            );
+          }
+        }
+      }
+    };
+
+    pollCallbackRef.current = () => poll(false);
+    poll(false);
+
+    return () => {
+      cancelled = true;
+      if (pollTimerRef.current) {
+        clearTimeout(pollTimerRef.current);
+      }
+    };
+  }, [roomId, playerId]);
+
+  const refreshGameState = useCallback(() => {
+    if (pollCallbackRef.current) {
+      pollCallbackRef.current();
+    }
+  }, []);
+
+  const boardSize = gameState?.currentState?.boardSize || BOARD_DEFAULT_SIZE;
+  const boardMatrix = useMemo(
+    () => mapBoardSnapshot(gameState?.currentState),
+    [gameState]
+  );
+
+  const boardLineColor = useMemo(
+    () =>
+      isColorDark(boardColor)
+        ? "rgba(255,255,255,0.3)"
+        : "rgba(0,0,0,0.25)",
+    [boardColor]
+  );
+
+  const currentTurnColor =
+    gameState?.currentState?.currentTurn === "BLACK"
+      ? "black"
+      : gameState?.currentState?.currentTurn === "WHITE"
+      ? "white"
+      : null;
+
+  const playerColor = useMemo(() => {
+    if (!gameState || !playerId) return null;
+    if (gameState.blackPlayerId && Number(gameState.blackPlayerId) === playerId) {
+      return "black";
+    }
+    if (gameState.whitePlayerId && Number(gameState.whitePlayerId) === playerId) {
+      return "white";
+    }
+    return null;
+  }, [gameState, playerId]);
+
+  const opponentColor =
+    playerColor === "black" ? "white" : playerColor === "white" ? "black" : null;
+
+  const playerReady =
+    playerColor === "black"
+      ? !!gameState?.blackReady
+      : playerColor === "white"
+      ? !!gameState?.whiteReady
+      : false;
+
+  const opponentReady =
+    opponentColor === "black"
+      ? !!gameState?.blackReady
+      : opponentColor === "white"
+      ? !!gameState?.whiteReady
+      : false;
+
+  const gameStatus = gameState?.status || "WAITING";
+
+  const winnerCode = gameState?.currentState?.winner;
+  const winnerLabel =
+    winnerCode === 1
+      ? "Black"
+      : winnerCode === 2
+      ? "White"
+      : winnerCode === 0
+      ? "Draw"
+      : null;
+
+  const isMyTurn =
+    playerColor != null &&
+    gameStatus === "PLAYING" &&
+    currentTurnColor === playerColor;
+
+  const canInteract = !!playerColor && gameStatus === "PLAYING";
+
+  useEffect(() => {
+    if (winnerCode == null || winnerCode < 0) {
+      lastOutcomeRef.current = null;
+      return;
+    }
+
+    if (lastOutcomeRef.current === winnerCode) {
+      return;
+    }
+
+    lastOutcomeRef.current = winnerCode;
+
+    if (isMuted || !sound) {
+      return;
+    }
+
+    const playerWon =
+      (winnerCode === 1 && playerColor === "black") ||
+      (winnerCode === 2 && playerColor === "white");
+
+    const audioSrc =
+      winnerCode === 0
+        ? "/sounds/victory.mp3"
+        : playerWon
+        ? "/sounds/victory.mp3"
+        : "/sounds/lose.mp3";
+
+    const outcomeAudio = new Audio(audioSrc);
+    outcomeAudio.volume = playerWon ? 0.7 : 0.55;
+    outcomeAudio.play().catch(() => {});
+  }, [winnerCode, playerColor, sound, isMuted]);
+
+  const handleToggleReady = async () => {
+    if (!roomId || !playerId) return;
+    setReadying(true);
+    try {
+      const state = await gameApi.readyUp(roomId, playerId);
+      setGameState(state);
+      const readyNow =
+        (Number(state.blackPlayerId) === playerId && state.blackReady) ||
+        (Number(state.whitePlayerId) === playerId && state.whiteReady);
+      toast.success(readyNow ? "You are ready!" : "You are no longer ready.");
+      refreshGameState();
+    } catch (err) {
+      toast.error(err?.message || "Failed to update ready status.");
+    } finally {
+      setReadying(false);
+    }
+  };
+
+  const handleMove = async (row, col) => {
+    if (!roomId || !playerId) return;
+    if (!isMyTurn) {
+      toast.info("Wait for your turn.");
+      return;
+    }
+    if (boardMatrix[row]?.[col]) {
+      return;
+    }
+    try {
+      const state = await gameApi.makeMove(roomId, playerId, col, row);
+      setGameState(state);
+      refreshGameState();
+      if (!isMuted && sound) {
+        new Audio("/sounds/place.wav").play().catch(() => {});
+      }
+    } catch (err) {
+      toast.error(err?.message || "Move failed.");
+      refreshGameState();
+    }
+  };
+
+  const handleSurrender = async () => {
+    if (!roomId || !playerId) return;
+    if (!window.confirm("Are you sure you want to surrender?")) {
+      return;
+    }
+    setSurrendering(true);
+    try {
+      const state = await gameApi.surrender(roomId, playerId);
+      setGameState(state);
+      toast.info("You surrendered. Better luck next time!");
+      refreshGameState();
+    } catch (err) {
+      toast.error(err?.message || "Failed to surrender.");
+    } finally {
+      setSurrendering(false);
+    }
+  };
+
+  const handleProposeDraw = async () => {
+    if (!roomId || !playerId) return;
+    setProposingDraw(true);
+    try {
+      const state = await gameApi.proposeDraw(roomId, playerId);
+      setGameState(state);
+      toast.info("Draw proposal sent.");
+      refreshGameState();
+    } catch (err) {
+      toast.error(err?.message || "Failed to propose a draw.");
+    } finally {
+      setProposingDraw(false);
+    }
+  };
+
+  const handleRequestUndo = async () => {
+    if (!roomId || !playerId) return;
+    setRequestingUndo(true);
+    try {
+      const state = await gameApi.requestUndo(roomId, playerId);
+      setGameState(state);
+      toast.info("Undo request sent.");
+      refreshGameState();
+    } catch (err) {
+      toast.error(err?.message || "Failed to request undo.");
+    } finally {
+      setRequestingUndo(false);
+    }
+  };
+
+  const handleLeaveRoom = async () => {
+    if (!roomCode || !playerId) {
+      navigate("/");
+      return;
+    }
+    try {
+      await lobbyApi.leaveRoom(roomCode, playerId);
+    } catch (err) {
+      console.warn("Failed to leave room gracefully:", err);
+    } finally {
+      navigate("/");
+    }
   };
 
   const handleSendMessage = (e) => {
     e.preventDefault();
     if (input.trim()) {
-      setMessages((m) => [...m, { sender: currentPlayer, text: input.trim() }]);
+      setMessages((m) => [...m, { sender: playerColor || "You", text: input.trim() }]);
       setInput("");
     }
   };
@@ -63,6 +460,12 @@ export default function GameRoom() {
     setEmote(emoji);
     setTimeout(() => setEmote(null), 2000);
   };
+
+  const INTERSECTIONS = boardSize;
+  const STEPS = INTERSECTIONS - 1;
+  const STEP_PCT = 100 / STEPS;
+  const EDGE_PADDING_PCT = STEP_PCT / 2;
+  const HITBOX_PCT = STEP_PCT;
 
   return (
     <div className="relative min-h-screen w-full bg-[#F1F1F1] dark:bg-[#0D1B2A] text-gray-900 dark:text-gray-100 overflow-hidden">
@@ -73,9 +476,84 @@ export default function GameRoom() {
           Game Room
         </h1>
 
-        {/* === Controls Bar (Sticky) === */}
+        <SectionCard className="w-full max-w-5xl mb-4 bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-4 sm:p-6">
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 text-sm sm:text-base">
+            <div>
+              <p>
+                <span className="font-semibold text-[#003D7C] dark:text-[#FFD166]">
+                  Room Code:
+                </span>{" "}
+                {roomCode || "—"}
+              </p>
+              <p>
+                <span className="font-semibold text-[#003D7C] dark:text-[#FFD166]">
+                  Status:
+                </span>{" "}
+                {gameError ? "Error" : statusLabel(gameStatus)}
+              </p>
+            </div>
+            <div>
+              <p>
+                <span className="font-semibold">Your Color:</span>{" "}
+                {colorLabel(playerColor)}
+              </p>
+              <p>
+                <span className="font-semibold">Turn:</span>{" "}
+                {gameStatus !== "PLAYING"
+                  ? "—"
+                  : currentTurnColor === "black"
+                  ? "Black"
+                  : currentTurnColor === "white"
+                  ? "White"
+                  : "—"}
+              </p>
+            </div>
+            <div>
+              <p>
+                <span className="font-semibold">You Ready:</span>{" "}
+                {playerReady ? "Yes" : "No"}
+              </p>
+              <p>
+                <span className="font-semibold">Opponent Ready:</span>{" "}
+                {opponentColor ? (opponentReady ? "Yes" : "No") : "—"}
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <button
+                onClick={handleToggleReady}
+                disabled={readying || !roomId || !playerId}
+                className={`flex items-center justify-center gap-2 px-4 py-2 rounded-md font-semibold transition ${
+                  playerReady
+                    ? "bg-green-600 text-white hover:bg-green-700"
+                    : "bg-[#003D7C] text-white hover:bg-[#EF7C00]"
+                } disabled:opacity-60 disabled:cursor-not-allowed`}
+              >
+                <PlayCircle size={18} />
+                {readying ? "Updating..." : playerReady ? "Ready ✅" : "Ready Up"}
+              </button>
+              <button
+                onClick={handleLeaveRoom}
+                className="flex items-center justify-center gap-2 px-4 py-2 rounded-md font-semibold bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 transition"
+              >
+                <LogOut size={18} />
+                Leave
+              </button>
+            </div>
+          </div>
+          {winnerLabel && (
+            <div className="mt-3 text-center text-sm sm:text-base font-semibold text-[#EF7C00]">
+              Result: {winnerLabel === "Draw" ? "It's a draw!" : `${winnerLabel} wins!`}
+            </div>
+          )}
+          {gameError && (
+            <div className="mt-3 text-center text-sm text-red-500">
+              {gameError}
+            </div>
+          )}
+        </SectionCard>
+
+        {/* Controls Bar */}
         <div className="sticky top-0 z-20 w-full bg-white/80 dark:bg-[#0F2538]/80 backdrop-blur rounded-b-xl shadow-sm p-2 sm:p-3 flex flex-col sm:flex-row justify-center items-center gap-2 sm:gap-4">
-          {/* Basic Control Buttons */}
           <div className="flex justify-center items-center gap-2 sm:gap-3">
             <button
               onClick={() => setMicOn(!micOn)}
@@ -107,11 +585,10 @@ export default function GameRoom() {
             </button>
           </div>
 
-          {/* Responsive Controls Menu */}
           <div
             className={`transition-all duration-300 ease-in-out overflow-hidden w-full sm:w-auto ${
               menuOpen
-                ? "opacity-100 max-h-40 mt-2 sm:mt-0"
+                ? "opacity-100 max-h-48 mt-2 sm:mt-0"
                 : "opacity-0 max-h-0 mt-0 pointer-events-none"
             }`}
           >
@@ -124,32 +601,48 @@ export default function GameRoom() {
                   text-xs sm:text-sm
                 "
               >
-                {[
-                  { text: "Undo", icon: "🔁" },
-                  { text: "Redo", icon: "↩️" },
-                  { text: "Draw", icon: "✋" },
-                  { text: "Surrender", icon: "🏳️" },
-                  { text: "Quit", icon: "🚪" },
-                ].map((b, i) => (
-                  <button
-                    key={i}
-                    className="
-                      flex items-center justify-center gap-1 px-3 py-1.5
-                      bg-white/80 dark:bg-gray-800/70 border border-gray-400 rounded
-                      transition hover:border-[#EF7C00] hover:shadow-sm
-                      w-[45%] sm:w-auto text-center
-                    "
-                  >
-                    <span>{b.icon}</span>
-                    <span className="whitespace-nowrap">{b.text}</span>
-                  </button>
-                ))}
+                <button
+                  onClick={handleRequestUndo}
+                  disabled={!canInteract || requestingUndo}
+                  className="flex items-center justify-center gap-1 px-3 py-1.5 bg-white/80 dark:bg-gray-800/70 border border-gray-400 rounded transition hover:border-[#EF7C00] hover:shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  <RotateCcw size={16} />
+                  Undo
+                </button>
+                <button
+                  onClick={() => toast.info("Redo is not supported yet.")}
+                  className="flex items-center justify-center gap-1 px-3 py-1.5 bg-white/80 dark:bg-gray-800/70 border border-gray-400 rounded transition hover:border-[#EF7C00] hover:shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  ↩️ Redo
+                </button>
+                <button
+                  onClick={handleProposeDraw}
+                  disabled={!canInteract || proposingDraw}
+                  className="flex items-center justify-center gap-1 px-3 py-1.5 bg-white/80 dark:bg-gray-800/70 border border-gray-400 rounded transition hover:border-[#EF7C00] hover:shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  <Handshake size={16} />
+                  Draw
+                </button>
+                <button
+                  onClick={handleSurrender}
+                  disabled={surrendering || !canInteract}
+                  className="flex items-center justify-center gap-1 px-3 py-1.5 bg-white/80 dark:bg-gray-800/70 border border-gray-400 rounded transition hover:border-[#EF7C00] hover:shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  <ShieldOff size={16} />
+                  Surrender
+                </button>
+                <button
+                  onClick={handleLeaveRoom}
+                  className="flex items-center justify-center gap-1 px-3 py-1.5 bg-white/80 dark:bg-gray-800/70 border border-gray-400 rounded transition hover:border-[#EF7C00] hover:shadow-sm"
+                >
+                  <LogOut size={16} />
+                  Quit
+                </button>
               </div>
             )}
           </div>
         </div>
 
-        {/* === Main Content === */}
         <div className="flex flex-col lg:flex-row gap-6 w-full max-w-6xl mt-6 px-3">
           {/* Game Board */}
           <div className="flex-1 flex flex-col items-center">
@@ -164,12 +657,11 @@ export default function GameRoom() {
                 <div
                   className="absolute inset-0"
                   style={{
-                    backgroundImage:
-                      "linear-gradient(to right, rgba(0,0,0,0.15) 1px, transparent 1px), linear-gradient(to bottom, rgba(0,0,0,0.15) 1px, transparent 1px)",
+                    backgroundImage: `linear-gradient(to right, ${boardLineColor} 1px, transparent 1px), linear-gradient(to bottom, ${boardLineColor} 1px, transparent 1px)`,
                     backgroundSize: `calc(100% / ${STEPS}) calc(100% / ${STEPS})`,
                   }}
                 >
-                  {board.map((row, rIdx) =>
+                  {boardMatrix.map((row, rIdx) =>
                     row.map((cell, cIdx) => {
                       const left = (cIdx / STEPS) * 100;
                       const top = (rIdx / STEPS) * 100;
@@ -183,7 +675,9 @@ export default function GameRoom() {
                           onClick={() => handleMove(rIdx, cIdx)}
                           onMouseEnter={() => setHoverCell([rIdx, cIdx])}
                           onMouseLeave={() => setHoverCell(null)}
-                          className="absolute flex items-center justify-center cursor-pointer"
+                          className={`absolute flex items-center justify-center cursor-pointer ${
+                            !canInteract || loadingGame ? "cursor-not-allowed opacity-70" : ""
+                          }`}
                           style={{
                             left: `${left}%`,
                             top: `${top}%`,
@@ -192,34 +686,57 @@ export default function GameRoom() {
                             transform: "translate(-50%, -50%)",
                           }}
                         >
-                          {!cell && isHovered && (
-                            <div
-                              className={`rounded-full opacity-50 ${
-                                currentPlayer === "black"
-                                  ? "bg-black"
-                                  : "bg-white border border-gray-300"
-                              }`}
-                              style={{ width: "70%", height: "70%" }}
-                            />
+                          {!cell && isHovered && canInteract && (
+                            stoneStyle === "emoji" ? (
+                              <div
+                                className="flex items-center justify-center text-3xl"
+                                style={{ opacity: 0.7 }}
+                              >
+                                {playerColor === "black" ? blackEmoji : whiteEmoji}
+                              </div>
+                            ) : (
+                              <div
+                                className="rounded-full opacity-60"
+                                style={{
+                                  width: "70%",
+                                  height: "70%",
+                                  background: stoneSurface(
+                                    stoneStyle,
+                                    playerColor === "black" ? blackStone : whiteStone
+                                  ),
+                                  border:
+                                    stoneStyle === "classic"
+                                      ? "1px solid rgba(0,0,0,0.25)"
+                                      : "none",
+                                }}
+                              />
+                            )
                           )}
                           {cell && (
-                            <div
-                              className={`rounded-full ${
-                                cell === "black" ? "bg-black" : "bg-white"
-                              }`}
-                              style={{
-                                width: "70%",
-                                height: "70%",
-                                boxShadow:
-                                  cell === "black"
-                                    ? `0 0 10px ${blackStone}`
-                                    : `0 0 10px ${whiteStone}`,
-                                border:
-                                  cell === "white"
-                                    ? "2px solid rgba(0,0,0,0.1)"
-                                    : "none",
-                              }}
-                            />
+                            stoneStyle === "emoji" ? (
+                              <div className="flex items-center justify-center text-3xl">
+                                {cell === "black" ? blackEmoji : whiteEmoji}
+                              </div>
+                            ) : (
+                              <div
+                                className="rounded-full"
+                                style={{
+                                  width: "70%",
+                                  height: "70%",
+                                  background: stoneSurface(
+                                    stoneStyle,
+                                    cell === "black" ? blackStone : whiteStone
+                                  ),
+                                  boxShadow: `0 0 10px ${
+                                    cell === "black" ? blackStone : whiteStone
+                                  }80`,
+                                  border:
+                                    stoneStyle === "classic"
+                                      ? "1px solid rgba(0,0,0,0.25)"
+                                      : "none",
+                                }}
+                              />
+                            )
                           )}
                         </div>
                       );
@@ -228,13 +745,32 @@ export default function GameRoom() {
                 </div>
               </div>
 
-              {/* Timers */}
               <div className="flex justify-between mt-3 w-full max-w-[600px] text-sm sm:text-base font-semibold">
                 <span className="text-[#003D7C] dark:text-[#FFD166]">
-                  ⚫ Black: {timerBlack}s
+                  ⚫ Black:{" "}
+                  {gameState?.blackPlayerId
+                    ? `Player ${gameState.blackPlayerId}`
+                    : "Waiting"}
                 </span>
-                <span className="text-[#EF7C00]">⚪ White: {timerWhite}s</span>
+                <span className="text-[#EF7C00]">
+                  ⚪ White:{" "}
+                  {gameState?.whitePlayerId
+                    ? `Player ${gameState.whitePlayerId}`
+                    : "Waiting"}
+                </span>
               </div>
+
+              {loadingGame && (
+                <div className="mt-3 text-sm text-gray-600 dark:text-gray-400">
+                  Loading latest game state...
+                </div>
+              )}
+
+              {gameStatus === "WAITING" && !loadingGame && (
+                <div className="mt-3 text-sm text-gray-600 dark:text-gray-400 text-center">
+                  Waiting for both players to ready up.
+                </div>
+              )}
 
               {emote && (
                 <div className="absolute inset-0 flex justify-center items-center text-6xl animate-bounce">
@@ -244,9 +780,8 @@ export default function GameRoom() {
             </SectionCard>
           </div>
 
-          {/* Sidebar: Chat + Emotes */}
+          {/* Sidebar */}
           <div className="w-full lg:w-[320px] flex flex-col gap-4">
-            {/* Chat */}
             <SectionCard className="flex flex-col bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-3 sm:p-4 h-[340px]">
               <h2 className="text-lg font-semibold mb-2">Chat</h2>
               <div className="flex-1 overflow-y-auto border-b border-gray-300 dark:border-gray-700 pb-2">
@@ -256,7 +791,9 @@ export default function GameRoom() {
                     className={`text-sm my-1 ${
                       m.sender === "black"
                         ? "text-[#003D7C]"
-                        : "text-[#EF7C00]"
+                        : m.sender === "white"
+                        ? "text-[#EF7C00]"
+                        : "text-gray-600 dark:text-gray-300"
                     }`}
                   >
                     {m.sender}: {m.text}
@@ -278,25 +815,11 @@ export default function GameRoom() {
                   type="submit"
                   className="bg-[#EF7C00] text-white flex items-center justify-center w-10 hover:bg-[#FFD166]"
                 >
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    className="w-5 h-5"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth={2}
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M22 2L11 13M22 2L15 22L11 13L2 9L22 2Z"
-                    />
-                  </svg>
+                  ➤
                 </button>
               </form>
             </SectionCard>
 
-            {/* Emotes */}
             <SectionCard className="bg-white/90 dark:bg-[#0F2538] p-3 rounded-xl shadow-md">
               <h2 className="text-lg font-semibold mb-2">Emotes</h2>
               <div className="flex flex-wrap justify-center gap-3">
@@ -312,6 +835,25 @@ export default function GameRoom() {
                   )
                 )}
               </div>
+            </SectionCard>
+
+            <SectionCard className="bg-white/90 dark:bg-[#0F2538] p-3 rounded-xl shadow-md text-sm text-gray-600 dark:text-gray-300">
+              <h2 className="text-lg font-semibold mb-2">Players</h2>
+              <ul className="space-y-1">
+                {knownPlayers.length > 0 ? (
+                  knownPlayers.map((id) => (
+                    <li key={id}>
+                      Player {id}
+                      {Number(id) === playerId ? " (You)" : ""}
+                    </li>
+                  ))
+                ) : (
+                  <li>No players registered yet.</li>
+                )}
+              </ul>
+              <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                Status: {lobbyStatus}
+              </p>
             </SectionCard>
           </div>
         </div>
