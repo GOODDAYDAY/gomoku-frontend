@@ -1,6 +1,11 @@
 import { api } from "./client";
 
-const PLAYER_ENDPOINTS = ["/api/gomoku/player", "/api/player", "/player"];
+const PLAYER_ENDPOINTS = [
+  "/api/gomoku/player",
+  "/api/player",
+  "/api/user/player",
+  "/player",
+];
 
 async function requestPlayer(method, suffix) {
   let lastError;
