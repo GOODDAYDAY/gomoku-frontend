@@ -221,7 +221,7 @@ export async function resetPassword(params = {}) {
   }
 
   const res = await api.post("/api/user/reset-password", payload, { headers });
- return res?.data || res;
+  return res?.data || res;
 }
 
 /**
