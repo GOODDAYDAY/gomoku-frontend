@@ -304,30 +304,25 @@ describe("communicationChannel", () => {
     const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
     const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
 
-    class MockSocket {
-      static CONNECTING = 0;
-      static OPEN = 1;
-      static CLOSED = 3;
-
-      constructor(url) {
-        this.url = url;
-        this.readyState = MockSocket.CONNECTING;
-        instances.push(this);
-        setTimeout(() => {
-          this.readyState = MockSocket.OPEN;
-          this.onopen?.();
-        }, 0);
-      }
-
-      send(payload) {
-        sendSpy(payload);
-      }
-
-      close() {
-        this.readyState = MockSocket.CLOSED;
-        this.onclose?.();
-      }
+    function MockSocket(url) {
+      this.url = url;
+      this.readyState = MockSocket.CONNECTING;
+      instances.push(this);
+      setTimeout(() => {
+        this.readyState = MockSocket.OPEN;
+        if (this.onopen) this.onopen();
+      }, 0);
     }
+    MockSocket.CONNECTING = 0;
+    MockSocket.OPEN = 1;
+    MockSocket.CLOSED = 3;
+    MockSocket.prototype.send = function(payload) {
+      sendSpy(payload);
+    };
+    MockSocket.prototype.close = function() {
+      this.readyState = MockSocket.CLOSED;
+      if (this.onclose) this.onclose();
+    };
 
     const originalWebSocket = global.WebSocket;
     global.WebSocket = MockSocket;
@@ -392,10 +387,8 @@ describe("communicationChannel", () => {
     const originalWebSocket = global.WebSocket;
     const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
 
-    class ThrowingSocket {
-      constructor() {
-        throw new Error("constructor failure");
-      }
+    function ThrowingSocket() {
+      throw new Error("constructor failure");
     }
 
     global.WebSocket = ThrowingSocket;
