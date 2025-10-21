@@ -16,7 +16,7 @@
  */
 
 const CHANNEL_PREFIX = "gomoku-room-";
-const HEARTBEAT_INTERVAL = 15_000;
+const HEARTBEAT_INTERVAL = 15000;
 const FALLBACK_TRANSPORT = () => {
   const listeners = new Set();
   return {
