@@ -29,6 +29,7 @@ import {
   mapBoardSnapshot,
   findWinningSequence,
 } from "../utils/board";
+import createCommunicationChannel from "../utils/communicationChannel";
 
 const POLL_INTERVAL_MS = 500;
 
@@ -190,6 +191,11 @@ export default function GameRoom() {
   const pollTimerRef = useRef(null);
   const pollCallbackRef = useRef(() => {});
   const lastOutcomeRef = useRef(null);
+  const communicationRef = useRef(null);
+  const processedMessageIdsRef = useRef(new Set());
+  const emoteTimeoutRef = useRef(null);
+  const mediaRecorderRef = useRef(null);
+  const voiceStreamRef = useRef(null);
 
   // Redirect if missing critical info
   useEffect(() => {
@@ -500,6 +506,141 @@ export default function GameRoom() {
   const boardCursorClass =
     canInteract && !loadingGame ? "cursor-none" : "cursor-not-allowed";
 
+  const showEmote = useCallback((emoji) => {
+    if (!emoji) return;
+    setEmote(emoji);
+    if (emoteTimeoutRef.current) {
+      clearTimeout(emoteTimeoutRef.current);
+    }
+    emoteTimeoutRef.current = setTimeout(() => {
+      setEmote(null);
+    }, 1800);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (emoteTimeoutRef.current) {
+        clearTimeout(emoteTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const appendMessage = useCallback((entry) => {
+    const id = `${entry.type}:${entry.senderId}:${entry.sentAt}`;
+    if (processedMessageIdsRef.current.has(id)) {
+      return;
+    }
+    processedMessageIdsRef.current.add(id);
+    setMessages((prev) => {
+      const next = [...prev, entry];
+      if (next.length > 150) {
+        next.shift();
+      }
+      return next;
+    });
+  }, []);
+
+  const decodeVoiceChunk = (payload) => {
+    if (!payload?.data) return null;
+    try {
+      const binaryString =
+        typeof atob === "function"
+          ? atob(payload.data)
+          : Buffer.from(payload.data, "base64").toString("binary");
+      const len = binaryString.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i += 1) {
+        bytes[i] = binaryString.charCodeAt(i);
+      }
+      return new Blob([bytes], { type: payload.mimeType || "audio/webm" });
+    } catch (error) {
+      console.warn("Failed to decode voice payload", error);
+      return null;
+    }
+  };
+
+  const playVoiceChunk = useCallback(
+    (payload, senderId) => {
+      const blob = decodeVoiceChunk(payload);
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      audio.play().catch(() => {});
+      const revoke = () => URL.revokeObjectURL(url);
+      audio.addEventListener("ended", revoke, { once: true });
+      setTimeout(revoke, 8000);
+      appendMessage({
+        id: `voice:${senderId}:${Date.now()}`,
+        senderId,
+        senderLabel: String(senderId) === String(playerId) ? "You" : `Player ${senderId}`,
+        text: "[Voice message]",
+        type: "voice",
+        sentAt: Date.now(),
+        isSelf: String(senderId) === String(playerId),
+      });
+    },
+    [appendMessage, playerId]
+  );
+
+  useEffect(() => {
+    if (!roomId || !playerId) {
+      return undefined;
+    }
+    const channel = createCommunicationChannel({
+      roomId,
+      playerId,
+      onEvent: (event) => {
+        if (!event) return;
+        switch (event.type) {
+          case "chat": {
+            const isSelf = String(event.senderId) === String(playerId);
+            appendMessage({
+              id: `chat:${event.senderId}:${event.sentAt}`,
+              senderId: event.senderId,
+              senderLabel: isSelf ? "You" : `Player ${event.senderId}`,
+              text: event.payload?.message || "",
+              type: "chat",
+              sentAt: event.sentAt,
+              isSelf,
+            });
+            break;
+          }
+          case "emote":
+            showEmote(event.payload?.emote);
+            break;
+          case "voice":
+            playVoiceChunk(event.payload, event.senderId);
+            break;
+          case "hello":
+            if (event.senderId && String(event.senderId) !== String(playerId)) {
+              setKnownPlayers((prev) => {
+                const id = String(event.senderId);
+                if (prev.includes(id)) {
+                  return prev;
+                }
+                return [...prev, id];
+              });
+            }
+            break;
+          case "bye":
+            if (event.senderId) {
+              setKnownPlayers((prev) =>
+                prev.filter((id) => String(id) !== String(event.senderId))
+              );
+            }
+            break;
+          default:
+            break;
+        }
+      },
+    });
+    communicationRef.current = channel;
+    return () => {
+      channel.close();
+      communicationRef.current = null;
+    };
+  }, [appendMessage, playVoiceChunk, playerId, roomId, showEmote]);
+
   useEffect(() => {
     if (winnerCode == null || winnerCode < 0) {
       lastOutcomeRef.current = null;
@@ -622,6 +763,86 @@ export default function GameRoom() {
     }
   };
 
+  const stopVoiceTransmission = useCallback(() => {
+    if (mediaRecorderRef.current) {
+      const recorder = mediaRecorderRef.current;
+      recorder.ondataavailable = null;
+      if (recorder.state !== "inactive") {
+        recorder.stop();
+      }
+      mediaRecorderRef.current = null;
+    }
+    if (voiceStreamRef.current) {
+      voiceStreamRef.current.getTracks().forEach((track) => track.stop());
+      voiceStreamRef.current = null;
+    }
+    if (micOn) {
+      setMicOn(false);
+      toast.info("Voice channel disabled.");
+    }
+  }, [micOn]);
+
+  const sendVoiceBlob = useCallback(
+    async (blob) => {
+      if (!blob || !blob.size) return;
+      const arrayBuffer = await blob.arrayBuffer();
+      const bytes = new Uint8Array(arrayBuffer);
+      let binary = "";
+      for (let i = 0; i < bytes.byteLength; i += 1) {
+        binary += String.fromCharCode(bytes[i]);
+      }
+      const base64 = btoa(binary);
+      communicationRef.current?.sendVoiceChunk({
+        mimeType: blob.type || "audio/webm",
+        data: base64,
+      });
+    },
+    []
+  );
+
+  const startVoiceTransmission = useCallback(async () => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      toast.error("Voice chat is not supported in this browser.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      voiceStreamRef.current = stream;
+      const recorder = new MediaRecorder(stream, {
+        mimeType:
+          MediaRecorder.isTypeSupported("audio/webm")
+            ? "audio/webm"
+            : undefined,
+      });
+      mediaRecorderRef.current = recorder;
+      recorder.ondataavailable = async (event) => {
+        if (event.data && event.data.size > 0) {
+          await sendVoiceBlob(event.data);
+        }
+      };
+      recorder.onerror = (err) => {
+        console.warn("MediaRecorder error", err);
+        toast.error("Voice channel encountered an error.");
+        stopVoiceTransmission();
+      };
+      recorder.start(1500);
+      setMicOn(true);
+      toast.success("Voice channel enabled.");
+    } catch (error) {
+      console.warn("Unable to access microphone", error);
+      toast.error("Unable to access microphone.");
+      stopVoiceTransmission();
+    }
+  }, [sendVoiceBlob, stopVoiceTransmission]);
+
+  const toggleVoice = () => {
+    if (micOn) {
+      stopVoiceTransmission();
+    } else {
+      startVoiceTransmission();
+    }
+  };
+
   const handleRestartGame = async () => {
     if (!roomId || !playerId || gameStatus !== "FINISHED") {
       return;
@@ -641,6 +862,7 @@ export default function GameRoom() {
 
   const handleLeaveRoom = async () => {
     if (!roomCode || !playerId) {
+      stopVoiceTransmission();
       navigate("/");
       return;
     }
@@ -649,21 +871,37 @@ export default function GameRoom() {
     } catch (err) {
       console.warn("Failed to leave room gracefully:", err);
     } finally {
+      stopVoiceTransmission();
       navigate("/");
     }
   };
 
   const handleSendMessage = (e) => {
     e.preventDefault();
-    if (input.trim()) {
-      setMessages((m) => [...m, { sender: playerColor || "You", text: input.trim() }]);
-      setInput("");
+    const trimmed = input.trim();
+    if (!trimmed) {
+      return;
     }
+    if (communicationRef.current) {
+      communicationRef.current.sendChat(trimmed);
+    } else {
+      appendMessage({
+        id: `local:${playerId}:${Date.now()}`,
+        senderId: playerId,
+        senderLabel: "You",
+        text: trimmed,
+        type: "chat",
+        sentAt: Date.now(),
+        isSelf: true,
+      });
+    }
+    setInput("");
   };
 
   const sendEmote = (emoji) => {
-    setEmote(emoji);
-    setTimeout(() => setEmote(null), 2000);
+    if (!emoji) return;
+    showEmote(emoji);
+    communicationRef.current?.sendEmote(emoji);
   };
 
   const INTERSECTIONS = boardSize;
@@ -671,6 +909,12 @@ export default function GameRoom() {
   const STEP_PCT = 100 / STEPS;
   const EDGE_PADDING_PCT = STEP_PCT / 2;
   const HITBOX_PCT = STEP_PCT;
+
+  useEffect(() => {
+    return () => {
+      stopVoiceTransmission();
+    };
+  }, [stopVoiceTransmission]);
 
   return (
     <div className="relative min-h-screen w-full bg-[#F1F1F1] dark:bg-[#0D1B2A] text-gray-900 dark:text-gray-100 overflow-hidden">
@@ -779,7 +1023,7 @@ export default function GameRoom() {
         <div className="sticky top-0 z-20 w-full bg-white/80 dark:bg-[#0F2538]/80 backdrop-blur rounded-b-xl shadow-sm p-3 flex flex-wrap justify-center items-center gap-3 sm:gap-4">
           <div className="flex items-center gap-2 sm:gap-3">
             <button
-              onClick={() => setMicOn(!micOn)}
+              onClick={toggleVoice}
               className={`p-2 sm:p-2.5 rounded-full transition ${
                 micOn ? "bg-[#EF7C00] text-white" : "bg-gray-300 dark:bg-gray-700"
               }`}
@@ -1019,20 +1263,23 @@ export default function GameRoom() {
             <SectionCard className="flex flex-col bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-3 sm:p-4 h-[340px]">
               <h2 className="text-lg font-semibold mb-2">Chat</h2>
               <div className="flex-1 overflow-y-auto border-b border-gray-300 dark:border-gray-700 pb-2">
-                {messages.map((m, idx) => (
-                  <p
-                    key={idx}
-                    className={`text-sm my-1 ${
-                      m.sender === "black"
-                        ? "text-[#003D7C]"
-                        : m.sender === "white"
-                        ? "text-[#EF7C00]"
-                        : "text-gray-600 dark:text-gray-300"
-                    }`}
-                  >
-                    {m.sender}: {m.text}
-                  </p>
-                ))}
+                {messages.map((m, idx) => {
+                  const key = m.id || idx;
+                  const isBlack = gameState?.blackPlayerId && String(m.senderId) === String(gameState.blackPlayerId);
+                  const isWhite = gameState?.whitePlayerId && String(m.senderId) === String(gameState.whitePlayerId);
+                  const colorClass = isBlack
+                    ? "text-[#003D7C]"
+                    : isWhite
+                    ? "text-[#EF7C00]"
+                    : m.isSelf
+                    ? "text-[#2563eb]"
+                    : "text-gray-600 dark:text-gray-300";
+                  return (
+                    <p key={key} className={`text-sm my-1 ${colorClass}`}>
+                      {m.senderLabel || `Player ${m.senderId}`}: {m.text}
+                    </p>
+                  );
+                })}
               </div>
               <form
                 onSubmit={handleSendMessage}

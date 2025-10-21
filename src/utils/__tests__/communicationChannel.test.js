@@ -1,0 +1,355 @@
+import { createCommunicationChannel } from "../communicationChannel";
+
+function createMockTransport() {
+  const listeners = new Set();
+  return {
+    received: [],
+    postMessage(data) {
+      this.received.push(data);
+      // simulate async delivery
+      setTimeout(() => {
+        listeners.forEach((cb) => cb({ data }));
+      }, 0);
+    },
+    addEventListener(event, cb) {
+      if (event !== "message") return;
+      listeners.add(cb);
+    },
+    removeEventListener(event, cb) {
+      if (event !== "message") return;
+      listeners.delete(cb);
+    },
+    close() {
+      listeners.clear();
+    },
+  };
+}
+
+describe("communicationChannel", () => {
+  test("throws when missing identifiers", () => {
+    expect(() => createCommunicationChannel()).toThrow("roomId");
+    expect(() =>
+      createCommunicationChannel({ roomId: "1" })
+    ).toThrow("roomId");
+    expect(() =>
+      createCommunicationChannel({ playerId: "10" })
+    ).toThrow("roomId");
+  });
+
+  test("sends structured messages via transport", async () => {
+    jest.useFakeTimers();
+    const transport = createMockTransport();
+    const onEvent = jest.fn();
+
+    const channel = createCommunicationChannel({
+      roomId: "room-1",
+      playerId: "p1",
+      onEvent,
+      transportFactory: () => transport,
+      heartbeatMs: 50,
+    });
+
+    channel.sendChat("Hello");
+    channel.sendEmote("🎉");
+    channel.sendVoiceChunk({ mimeType: "audio/webm", data: "base64" });
+
+    expect(transport.received).toHaveLength(4); // hello + 3 events
+    expect(transport.received[0].type).toBe("hello");
+    expect(transport.received[1].type).toBe("chat");
+    expect(transport.received[1].payload).toEqual({ message: "Hello" });
+    expect(transport.received[2].type).toBe("emote");
+    expect(transport.received[3].type).toBe("voice");
+
+    jest.advanceTimersByTime(60);
+    expect(transport.received.find((msg) => msg.type === "heartbeat")).toBeTruthy();
+
+    channel.close();
+    channel.close();
+
+    jest.useRealTimers();
+  });
+
+  test("dispatches incoming messages through callback", async () => {
+    const transport = createMockTransport();
+    const events = [];
+    const channel = createCommunicationChannel({
+      roomId: "room-2",
+      playerId: "self",
+      onEvent: (event) => events.push(event),
+      transportFactory: () => transport,
+      heartbeatMs: 0,
+    });
+
+    transport.postMessage({
+      type: "chat",
+      roomId: "room-2",
+      senderId: "friend",
+      payload: { message: "Hi" },
+      sentAt: 123,
+    });
+
+    transport.postMessage({
+      type: "voice",
+      roomId: "room-2",
+      senderId: "friend",
+      payload: { mimeType: "audio/ogg", data: "xyz" },
+      sentAt: 456,
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    const nonHelloEvents = events.filter((evt) => evt.type !== "hello");
+    expect(nonHelloEvents).toHaveLength(2);
+    expect(nonHelloEvents[0]).toMatchObject({
+      type: "chat",
+      senderId: "friend",
+      payload: { message: "Hi" },
+      isSelf: false,
+    });
+    expect(nonHelloEvents[1]).toMatchObject({
+      type: "voice",
+      payload: { mimeType: "audio/ogg", data: "xyz" },
+    });
+
+    channel.close();
+  });
+
+  test("ignores other rooms and self heartbeats", async () => {
+    const transport = createMockTransport();
+    const events = [];
+    const channel = createCommunicationChannel({
+      roomId: "room-3",
+      playerId: "self",
+      onEvent: (event) => events.push(event),
+      transportFactory: () => transport,
+      heartbeatMs: 0,
+    });
+
+    transport.postMessage({
+      type: "chat",
+      roomId: "room-other",
+      senderId: "friend",
+      payload: { message: "Should be ignored" },
+    });
+
+    transport.postMessage({
+      type: "heartbeat",
+      roomId: "room-3",
+      senderId: "self",
+      payload: { status: "alive" },
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const relevant = events.filter((evt) => evt.type !== "hello");
+    expect(relevant).toHaveLength(0);
+    channel.close();
+  });
+
+  test("ignores malformed payloads", async () => {
+    const transport = createMockTransport();
+    const events = [];
+    const channel = createCommunicationChannel({
+      roomId: "room-err",
+      playerId: "self",
+      onEvent: (event) => events.push(event),
+      transportFactory: () => transport,
+      heartbeatMs: 0,
+    });
+
+    transport.postMessage("not-an-object");
+    transport.postMessage([]);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(events).toHaveLength(1); // initial hello only
+    channel.close();
+  });
+
+  test("send helpers skip empty payloads and closed channel", async () => {
+    const transport = createMockTransport();
+    const channel = createCommunicationChannel({
+      roomId: "room-send",
+      playerId: "me",
+      transportFactory: () => transport,
+      heartbeatMs: 0,
+    });
+
+    const initialCount = transport.received.length;
+    channel.sendChat("");
+    channel.sendEmote(null);
+    channel.sendVoiceChunk(undefined);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(transport.received).toHaveLength(initialCount); // only hello
+
+    channel.close();
+    channel.sendChat("after-close");
+    expect(transport.received.length).toBe(initialCount + 1);
+    expect(transport.received.at(-1)?.type).toBe("bye");
+  });
+
+  test("handles missing event handler gracefully", async () => {
+    const channel = createCommunicationChannel({
+      roomId: "room-no-listener",
+      playerId: "player",
+      heartbeatMs: 0,
+    });
+    expect(() => channel.sendChat("ok")).not.toThrow();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    channel.close();
+  });
+
+  test("handles transports that emit raw envelopes", async () => {
+    const listeners = new Set();
+    const transport = {
+      postMessage(data) {
+        listeners.forEach((cb) => cb(data));
+      },
+      addEventListener(event, cb) {
+        if (event === "message") {
+          listeners.add(cb);
+        }
+      },
+      removeEventListener(event, cb) {
+        if (event === "message") {
+          listeners.delete(cb);
+        }
+      },
+      close() {
+        listeners.clear();
+      },
+    };
+
+    const events = [];
+    const channel = createCommunicationChannel({
+      roomId: "room-raw",
+      playerId: "me",
+      onEvent: (event) => events.push(event),
+      transportFactory: () => transport,
+      heartbeatMs: 0,
+    });
+
+    transport.postMessage({
+      type: "chat",
+      roomId: "room-raw",
+      senderId: "friend",
+      payload: { message: "raw" },
+      sentAt: Date.now(),
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(events.some((evt) => evt.type === "chat")).toBe(true);
+    channel.close();
+  });
+
+  test("uses BroadcastChannel when available", async () => {
+    class MockBroadcastChannel {
+      constructor(name) {
+        this.name = name;
+        this.listeners = [];
+      }
+      postMessage(data) {
+        this.listeners.forEach((cb) => cb({ data }));
+      }
+      addEventListener(event, cb) {
+        if (event === "message") {
+          this.listeners.push(cb);
+        }
+      }
+      removeEventListener(event, cb) {
+        if (event === "message") {
+          this.listeners = this.listeners.filter((fn) => fn !== cb);
+        }
+      }
+      close() {
+        this.closed = true;
+      }
+    }
+
+    const originalGlobalBC = global.BroadcastChannel;
+    const originalWindowBC = typeof window !== "undefined" ? window.BroadcastChannel : undefined;
+    if (typeof window !== "undefined") {
+      window.BroadcastChannel = MockBroadcastChannel;
+    }
+    global.BroadcastChannel = MockBroadcastChannel;
+
+    const events = [];
+    const channel = createCommunicationChannel({
+      roomId: "room-bc",
+      playerId: "p1",
+      onEvent: (event) => events.push(event),
+    });
+
+    channel.sendChat("Hi");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    expect(events.some((evt) => evt.type === "chat")).toBe(true);
+    expect(channel.getTransport()).toBeInstanceOf(MockBroadcastChannel);
+    channel.close();
+
+    if (typeof window !== "undefined") {
+      if (originalWindowBC === undefined) {
+        delete window.BroadcastChannel;
+      } else {
+        window.BroadcastChannel = originalWindowBC;
+      }
+    }
+    if (originalGlobalBC === undefined) {
+      delete global.BroadcastChannel;
+    } else {
+      global.BroadcastChannel = originalGlobalBC;
+    }
+  });
+
+  test("falls back to in-memory transport and emits heartbeat", async () => {
+    const intervalSpy = jest.spyOn(global, "setInterval");
+    const originalGlobalBC = global.BroadcastChannel;
+    const originalWindowBC = typeof window !== "undefined" ? window.BroadcastChannel : undefined;
+    if (typeof window !== "undefined" && "BroadcastChannel" in window) {
+      delete window.BroadcastChannel;
+    }
+    if ("BroadcastChannel" in global) {
+      delete global.BroadcastChannel;
+    }
+
+    const events = [];
+    const channel = createCommunicationChannel({
+      roomId: "room-4",
+      playerId: "alice",
+      onEvent: (event) => events.push(event),
+      heartbeatMs: 20,
+    });
+    const fallbackTransport = channel.getTransport();
+    fallbackTransport.addEventListener("other", () => {});
+    fallbackTransport.removeEventListener("other", () => {});
+
+    channel.sendChat("Ping");
+
+    await new Promise((resolve) => setTimeout(resolve, 60));
+
+    const types = events.map((evt) => evt.type);
+    expect(types).toContain("hello");
+    expect(types).toContain("chat");
+    expect(intervalSpy).toHaveBeenCalled();
+
+    channel.close();
+    if (typeof window !== "undefined") {
+      if (originalWindowBC === undefined) {
+        delete window.BroadcastChannel;
+      } else {
+        Object.defineProperty(window, "BroadcastChannel", {
+          configurable: true,
+          writable: true,
+          value: originalWindowBC,
+        });
+      }
+    }
+    if (originalGlobalBC === undefined) {
+      delete global.BroadcastChannel;
+    } else {
+      Object.defineProperty(global, "BroadcastChannel", {
+        configurable: true,
+        writable: true,
+        value: originalGlobalBC,
+      });
+    }
+    intervalSpy.mockRestore();
+  });
+});
