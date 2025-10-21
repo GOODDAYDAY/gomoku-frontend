@@ -50,6 +50,11 @@ To learn React, check out the [React documentation](https://reactjs.org/).
 Runs a software composition analysis scan with [audit-ci](https://github.com/IBM/audit-ci).\
 Use this before commits or releases to ensure third-party dependencies do not introduce known high or critical vulnerabilities.
 
+### `npm run sast`
+
+Runs a static application security test powered by ESLint and `eslint-plugin-security`.\
+This focuses on security-sensitive patterns across the React codebase; the config lives in `security/.eslintrc.security.json`.
+
 ### Code Splitting
 
 This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
