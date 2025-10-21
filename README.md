@@ -55,6 +55,11 @@ Use this before commits or releases to ensure third-party dependencies do not in
 Runs a static application security test powered by ESLint and `eslint-plugin-security`.\
 This focuses on security-sensitive patterns across the React codebase; the config lives in `security/.eslintrc.security.json`.
 
+### `npm run dast`
+
+Executes an OWASP ZAP baseline scan (via Docker) against a running instance of the frontend.\
+Start the app locally (for example with `npm start` or serving from `build/`), then run `npm run dast [target-url]` to produce `security/zap-baseline-report.html`.
+
 ### Code Splitting
 
 This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)

@@ -36,6 +36,7 @@
     "test:coverage": "react-scripts test --watchAll=false --coverage",
     "sca": "audit-ci --config ./security/audit-ci.json",
     "sast": "eslint --no-eslintrc --config security/.eslintrc.security.json --max-warnings=0 --ext .js,.jsx src",
+    "dast": "bash security/run-dast.sh",
     "eject": "react-scripts eject"
   },
   "eslintConfig": {
