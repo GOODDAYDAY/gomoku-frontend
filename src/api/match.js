@@ -1,6 +1,11 @@
 import { api } from "./client";
 
-const MATCH_ENDPOINTS = ["/api/gomoku/match", "/api/match", "/match"];
+const MATCH_ENDPOINTS = [
+  "/api/gomoku/match",
+  "/api/match",
+  "/api/user/match",
+  "/match",
+];
 
 async function postWithFallback(pathSuffix, payload) {
   let lastError;

@@ -87,11 +87,25 @@ export default function ResetPassword() {
         throw new Error("Password must be at least 6 characters");
       }
 
+      const token =
+        typeof window !== "undefined" && window?.localStorage
+          ? localStorage.getItem("token")
+          : null;
+      const storedUserId =
+        typeof window !== "undefined" && window?.localStorage
+          ? localStorage.getItem("userId")
+          : null;
+
+      if (!token || !storedUserId) {
+        throw new Error("You need to be signed in to reset your password.");
+      }
+
       // Call reset password API
       await userApi.resetPassword({
         email: trimmedEmail,
         verificationCode: trimmedCode,
         newPassword: trimmedPassword,
+        userId: storedUserId,
       });
 
       // Clear any existing auth data
