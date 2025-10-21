@@ -121,6 +121,47 @@ export async function login(params) {
   return res?.data || res;
 }
 
+const PUBLIC_PROFILE_ENDPOINTS = [
+  (id) => `/api/user/profile/${id}`,
+  (id) => `/api/user/public/${id}`,
+  (id) => `/api/user/info/${id}`,
+  (id) => `/api/user/${id}`,
+];
+
+/**
+ * Fetch a user's public profile.
+ * Falls back across known endpoint patterns and surfaces the first success.
+ *
+ * @param {string|number} userId - Target user ID
+ * @returns {Promise<Object>} Public profile payload
+ */
+export async function fetchPublicProfile(userId) {
+  const normalizedId = String(userId ?? "").trim();
+  if (!normalizedId) {
+    throw new Error("User ID is required");
+  }
+
+  let lastError;
+  for (const buildPath of PUBLIC_PROFILE_ENDPOINTS) {
+    try {
+      const res = await api.get(buildPath(normalizedId));
+      return res?.data || res;
+    } catch (error) {
+      lastError = error;
+      const status = error?.status ?? error?.data?.status;
+      if (status !== 404 && status !== 405) {
+        throw error;
+      }
+    }
+  }
+
+  if (lastError) {
+    throw lastError;
+  }
+
+  throw new Error("Public profile not available");
+}
+
 // ==================== Protected APIs (Requires JWT Token) ====================
 
 /**
@@ -257,6 +298,7 @@ const userApiExports = {
   getPublicKey,
   register,
   login,
+  fetchPublicProfile,
   sendVerificationCode,
 
   // Protected APIs
