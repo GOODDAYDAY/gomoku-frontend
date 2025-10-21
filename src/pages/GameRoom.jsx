@@ -88,6 +88,68 @@ function stoneSurface(style, baseColor) {
   return baseColor;
 }
 
+const WIN_DIRECTIONS = [
+  [0, 1], // horizontal →
+  [1, 0], // vertical ↓
+  [1, 1], // diagonal ↘
+  [1, -1], // diagonal ↗
+];
+
+function findWinningSequence(board, targetColor, requiredCount = 5) {
+  if (!Array.isArray(board) || !board.length || !targetColor) {
+    return [];
+  }
+  const size = board.length;
+
+  for (let row = 0; row < size; row += 1) {
+    for (let col = 0; col < size; col += 1) {
+      if (!board[row] || board[row][col] !== targetColor) {
+        continue;
+      }
+
+      for (const [dr, dc] of WIN_DIRECTIONS) {
+        const prevRow = row - dr;
+        const prevCol = col - dc;
+
+        if (
+          prevRow >= 0 &&
+          prevRow < size &&
+          prevCol >= 0 &&
+          prevCol < size &&
+          board[prevRow] &&
+          board[prevRow][prevCol] === targetColor
+        ) {
+          // Not the start of the sequence, skip to avoid duplicates
+          continue;
+        }
+
+        const sequence = [];
+        let r = row;
+        let c = col;
+
+        while (
+          r >= 0 &&
+          r < size &&
+          c >= 0 &&
+          c < size &&
+          board[r] &&
+          board[r][c] === targetColor
+        ) {
+          sequence.push({ row: r, col: c });
+          r += dr;
+          c += dc;
+        }
+
+        if (sequence.length >= requiredCount) {
+          return sequence.slice(0, requiredCount);
+        }
+      }
+    }
+  }
+
+  return [];
+}
+
 export default function GameRoom() {
   const {
     boardColor,
@@ -334,6 +396,21 @@ export default function GameRoom() {
     currentTurnColor === playerColor;
 
   const canInteract = !!playerColor && gameStatus === "PLAYING";
+
+  const winningSequence = useMemo(() => {
+    if (winnerCode !== 1 && winnerCode !== 2) {
+      return [];
+    }
+    const targetColor = winnerCode === 1 ? "black" : "white";
+    return findWinningSequence(boardMatrix, targetColor);
+  }, [boardMatrix, winnerCode]);
+
+  const winningCells = useMemo(() => {
+    if (!winningSequence.length) {
+      return new Set();
+    }
+    return new Set(winningSequence.map((pos) => `${pos.row}-${pos.col}`));
+  }, [winningSequence]);
 
   useEffect(() => {
     if (winnerCode == null || winnerCode < 0) {
@@ -710,6 +787,8 @@ export default function GameRoom() {
                         hoverCell &&
                         hoverCell[0] === rIdx &&
                         hoverCell[1] === cIdx;
+                      const cellKey = `${rIdx}-${cIdx}`;
+                      const isWinningStone = winningCells.has(cellKey);
                       return (
                         <div
                           key={`${rIdx}-${cIdx}`}
@@ -754,30 +833,62 @@ export default function GameRoom() {
                             )
                           )}
                           {cell && (
-                            stoneStyle === "emoji" ? (
-                              <div className="flex items-center justify-center text-3xl">
-                                {cell === "black" ? blackEmoji : whiteEmoji}
-                              </div>
-                            ) : (
-                              <div
-                                className="rounded-full"
-                                style={{
-                                  width: "70%",
-                                  height: "70%",
-                                  background: stoneSurface(
-                                    stoneStyle,
-                                    cell === "black" ? blackStone : whiteStone
-                                  ),
-                                  boxShadow: `0 0 10px ${
-                                    cell === "black" ? blackStone : whiteStone
-                                  }80`,
-                                  border:
-                                    stoneStyle === "classic"
-                                      ? "1px solid rgba(0,0,0,0.25)"
-                                      : "none",
-                                }}
-                              />
-                            )
+                            <div className="relative flex items-center justify-center w-full h-full">
+                              {isWinningStone && (
+                                <>
+                                  <div
+                                    className="absolute rounded-full animate-ping"
+                                    style={{
+                                      width: "90%",
+                                      height: "90%",
+                                      backgroundColor: "rgba(250, 204, 21, 0.25)",
+                                      zIndex: 0,
+                                      pointerEvents: "none",
+                                    }}
+                                  />
+                                  <div
+                                    className="absolute rounded-full"
+                                    style={{
+                                      width: "78%",
+                                      height: "78%",
+                                      border: "2px solid rgba(250, 204, 21, 0.9)",
+                                      boxShadow: "0 0 18px rgba(250, 204, 21, 0.65)",
+                                      zIndex: 0,
+                                      pointerEvents: "none",
+                                    }}
+                                  />
+                                </>
+                              )}
+                              {stoneStyle === "emoji" ? (
+                                <div
+                                  className="flex items-center justify-center text-3xl"
+                                  style={{ position: "relative", zIndex: 1 }}
+                                >
+                                  {cell === "black" ? blackEmoji : whiteEmoji}
+                                </div>
+                              ) : (
+                                <div
+                                  className="rounded-full"
+                                  style={{
+                                    width: "70%",
+                                    height: "70%",
+                                    background: stoneSurface(
+                                      stoneStyle,
+                                      cell === "black" ? blackStone : whiteStone
+                                    ),
+                                    boxShadow: `0 0 10px ${
+                                      cell === "black" ? blackStone : whiteStone
+                                    }80`,
+                                    border:
+                                      stoneStyle === "classic"
+                                        ? "1px solid rgba(0,0,0,0.25)"
+                                        : "none",
+                                    position: "relative",
+                                    zIndex: 1,
+                                  }}
+                                />
+                              )}
+                            </div>
                           )}
                         </div>
                       );
