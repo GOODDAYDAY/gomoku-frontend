@@ -1,4 +1,5 @@
 stages:
+  - quality
   - test-build-and-push
   - test-deploy
 
@@ -9,6 +10,34 @@ variables:
 
   # Swarm configuration
   STACK_NAME: "gomoku-frontend-stack"  # Docker Swarm stack name
+
+# Stage 0: Quality gates
+unit-tests:
+  stage: quality
+  image: node:18
+  script:
+    - npm ci
+    - npm run test:coverage
+  only:
+    - test
+
+sca:
+  stage: quality
+  image: node:18
+  script:
+    - npm ci
+    - npm run sca
+  only:
+    - test
+
+sast:
+  stage: quality
+  image: node:18
+  script:
+    - npm ci
+    - npm run sast
+  only:
+    - test
 
 # Stage 1: Build frontend and package as Docker image
 build-and-push:
