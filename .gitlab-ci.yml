@@ -21,6 +21,15 @@ unit-tests:
   only:
     - test
 
+lint:
+  stage: quality
+  image: node:18
+  script:
+    - npm ci
+    - npm run lint
+  only:
+    - test
+
 sca:
   stage: quality
   image: node:18
