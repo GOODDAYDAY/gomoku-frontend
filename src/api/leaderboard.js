@@ -4,6 +4,7 @@ const RANKING_ENDPOINTS = [
   "/api/ranking",
   "/ranking",
   "/api/user/ranking",
+  "/api/user/api/ranking",
 ];
 
 const categoryMap = {
