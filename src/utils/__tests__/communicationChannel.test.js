@@ -298,6 +298,165 @@ describe("communicationChannel", () => {
     }
   });
 
+  test("prefers WebSocket transport when available", async () => {
+    const sendSpy = jest.fn();
+    const instances = [];
+    const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+    class MockSocket {
+      static CONNECTING = 0;
+      static OPEN = 1;
+      static CLOSED = 3;
+
+      constructor(url) {
+        this.url = url;
+        this.readyState = MockSocket.CONNECTING;
+        instances.push(this);
+        setTimeout(() => {
+          this.readyState = MockSocket.OPEN;
+          this.onopen?.();
+        }, 0);
+      }
+
+      send(payload) {
+        sendSpy(payload);
+      }
+
+      close() {
+        this.readyState = MockSocket.CLOSED;
+        this.onclose?.();
+      }
+    }
+
+    const originalWebSocket = global.WebSocket;
+    global.WebSocket = MockSocket;
+
+    const events = [];
+    const channel = createCommunicationChannel({
+      roomId: "room-ws",
+      playerId: "me",
+      onEvent: (event) => events.push(event),
+      wsUrl: "ws://example.com/api/communication/stream?roomId=room-ws&playerId=me",
+      heartbeatMs: 0,
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(instances).toHaveLength(1);
+    expect(sendSpy).toHaveBeenCalled();
+
+    channel.sendEmote("😀");
+
+    instances[0].onmessage?.({
+      data: JSON.stringify({
+        type: "chat",
+        roomId: "room-ws",
+        senderId: "other",
+        payload: { message: "hello" },
+        sentAt: Date.now(),
+      }),
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(events.some((evt) => evt.type === "chat")).toBe(true);
+
+    instances[0].onmessage?.({
+      data: {
+        type: "emote",
+        roomId: "room-ws",
+        senderId: "other",
+        payload: { emote: "😀" },
+        sentAt: Date.now(),
+      },
+    });
+
+    instances[0].onmessage?.({ data: "not-json" });
+    instances[0].onerror?.({ message: "boom" });
+
+    const transport = channel.getTransport();
+    const noop = () => {};
+    transport.addEventListener("other", noop);
+    transport.addEventListener("message", noop);
+    transport.removeEventListener("other", noop);
+    transport.removeEventListener("message", noop);
+    transport.postMessage("raw-string");
+
+    channel.close();
+    transport.close();
+    global.WebSocket = originalWebSocket;
+    warnSpy.mockRestore();
+    errorSpy.mockRestore();
+  });
+
+  test("falls back when WebSocket constructor throws", () => {
+    const originalWebSocket = global.WebSocket;
+    const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+    class ThrowingSocket {
+      constructor() {
+        throw new Error("constructor failure");
+      }
+    }
+
+    global.WebSocket = ThrowingSocket;
+
+    const channel = createCommunicationChannel({
+      roomId: "room-error",
+      playerId: "player",
+      wsUrl: "ws://fail",
+      heartbeatMs: 0,
+    });
+
+    channel.sendChat("fallback");
+    channel.close();
+
+    global.WebSocket = originalWebSocket;
+    errorSpy.mockRestore();
+  });
+
+  test("uses fallback transport when factory returns null", () => {
+    const originalWindowBC = typeof window !== "undefined" ? window.BroadcastChannel : undefined;
+    if (typeof window !== "undefined") {
+      delete window.BroadcastChannel;
+    }
+
+    const channel = createCommunicationChannel({
+      roomId: "room-null",
+      playerId: "player",
+      transportFactory: () => null,
+      heartbeatMs: 0,
+    });
+
+    const transport = channel.getTransport();
+    transport.postMessage("raw-string");
+    channel.close();
+
+    if (typeof window !== "undefined") {
+      if (originalWindowBC === undefined) {
+        delete window.BroadcastChannel;
+      } else {
+        window.BroadcastChannel = originalWindowBC;
+      }
+    }
+  });
+
+  test("supports environments without window object", () => {
+    const originalWindow = global.window;
+    // eslint-disable-next-line no-undef
+    delete global.window;
+
+    const channel = createCommunicationChannel({
+      roomId: "room-nowindow",
+      playerId: "player",
+      heartbeatMs: 0,
+    });
+
+    channel.sendChat("fallback");
+    channel.close();
+
+    global.window = originalWindow;
+  });
+
   test("falls back to in-memory transport and emits heartbeat", async () => {
     const intervalSpy = jest.spyOn(global, "setInterval");
     const originalGlobalBC = global.BroadcastChannel;

@@ -18,6 +18,8 @@ const getApiBase = () => {
 
 const API_BASE = getApiBase();
 
+export const API_BASE_URL = API_BASE;
+
 // Log current API base for debugging
 console.log(`[API Client] Environment: ${process.env.REACT_APP_ENV || 'default (development)'}`);
 console.log(`[API Client] Using API Base: ${API_BASE}`);
