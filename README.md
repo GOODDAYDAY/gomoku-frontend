@@ -45,6 +45,11 @@ You can learn more in the [Create React App documentation](https://facebook.gith
 
 To learn React, check out the [React documentation](https://reactjs.org/).
 
+### `npm run sca`
+
+Runs a software composition analysis scan with [audit-ci](https://github.com/IBM/audit-ci).\
+Use this before commits or releases to ensure third-party dependencies do not introduce known high or critical vulnerabilities.
+
 ### Code Splitting
 
 This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
