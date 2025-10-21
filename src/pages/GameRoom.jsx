@@ -24,25 +24,13 @@ import {
 } from "lucide-react";
 import { lobbyApi, gameApi } from "../api";
 import { getAuthData, isAuthenticated } from "../utils/auth";
+import {
+  BOARD_DEFAULT_SIZE,
+  mapBoardSnapshot,
+  findWinningSequence,
+} from "../utils/board";
 
-const BOARD_DEFAULT_SIZE = 15;
 const POLL_INTERVAL_MS = 500;
-
-const createEmptyBoard = (size = BOARD_DEFAULT_SIZE) =>
-  Array.from({ length: size }, () => Array.from({ length: size }, () => null));
-
-const mapBoardSnapshot = (snapshot) => {
-  if (!snapshot || !Array.isArray(snapshot.board)) {
-    return createEmptyBoard(snapshot?.boardSize || BOARD_DEFAULT_SIZE);
-  }
-  return snapshot.board.map((row) =>
-    row.map((value) => {
-      if (value === 1) return "black";
-      if (value === 2) return "white";
-      return null;
-    })
-  );
-};
 
 const statusLabel = (status) => {
   switch (status) {
@@ -88,67 +76,6 @@ function stoneSurface(style, baseColor) {
   return baseColor;
 }
 
-const WIN_DIRECTIONS = [
-  [0, 1], // horizontal →
-  [1, 0], // vertical ↓
-  [1, 1], // diagonal ↘
-  [1, -1], // diagonal ↗
-];
-
-function findWinningSequence(board, targetColor, requiredCount = 5) {
-  if (!Array.isArray(board) || !board.length || !targetColor) {
-    return [];
-  }
-  const size = board.length;
-
-  for (let row = 0; row < size; row += 1) {
-    for (let col = 0; col < size; col += 1) {
-      if (!board[row] || board[row][col] !== targetColor) {
-        continue;
-      }
-
-      for (const [dr, dc] of WIN_DIRECTIONS) {
-        const prevRow = row - dr;
-        const prevCol = col - dc;
-
-        if (
-          prevRow >= 0 &&
-          prevRow < size &&
-          prevCol >= 0 &&
-          prevCol < size &&
-          board[prevRow] &&
-          board[prevRow][prevCol] === targetColor
-        ) {
-          // Not the start of the sequence, skip to avoid duplicates
-          continue;
-        }
-
-        const sequence = [];
-        let r = row;
-        let c = col;
-
-        while (
-          r >= 0 &&
-          r < size &&
-          c >= 0 &&
-          c < size &&
-          board[r] &&
-          board[r][c] === targetColor
-        ) {
-          sequence.push({ row: r, col: c });
-          r += dr;
-          c += dc;
-        }
-
-        if (sequence.length >= requiredCount) {
-          return sequence.slice(0, requiredCount);
-        }
-      }
-    }
-  }
-
-  return [];
-}
 
 export default function GameRoom() {
   const {
