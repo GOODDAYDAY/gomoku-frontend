@@ -17,6 +17,7 @@
 
 const CHANNEL_PREFIX = "gomoku-room-";
 const HEARTBEAT_INTERVAL = 15000;
+
 const FALLBACK_TRANSPORT = () => {
   const listeners = new Set();
   return {
@@ -39,18 +40,114 @@ const FALLBACK_TRANSPORT = () => {
   };
 };
 
-function defaultTransportFactory(roomId) {
-  if (typeof window !== "undefined" && "BroadcastChannel" in window) {
-    return new BroadcastChannel(roomId);
+function createWebSocketTransport(wsUrl) {
+  if (typeof WebSocket === "undefined" || !wsUrl) {
+    return null;
+  }
+
+  let socket;
+  try {
+    socket = new WebSocket(wsUrl);
+  } catch (error) {
+    console.error("[Communication] Failed to open WebSocket", error);
+    return null;
+  }
+
+  const listeners = new Set();
+  const pendingQueue = [];
+  let isOpen = false;
+
+  socket.onopen = () => {
+    isOpen = true;
+    while (pendingQueue.length) {
+      socket.send(pendingQueue.shift());
+    }
+  };
+
+  socket.onmessage = (event) => {
+    let payload = event?.data;
+    if (typeof payload === "string") {
+      try {
+        payload = JSON.parse(payload);
+      } catch (error) {
+        console.warn("[Communication] Unable to parse WebSocket payload", error);
+      }
+    }
+    listeners.forEach((cb) => cb({ data: payload }));
+  };
+
+  socket.onerror = (error) => {
+    console.error("[Communication] WebSocket error", error);
+  };
+
+  socket.onclose = () => {
+    isOpen = false;
+    listeners.clear();
+    pendingQueue.length = 0;
+  };
+
+  return {
+    postMessage(data) {
+      const payload = typeof data === "string" ? data : JSON.stringify(data);
+      if (isOpen && socket.readyState === WebSocket.OPEN) {
+        socket.send(payload);
+      } else {
+        pendingQueue.push(payload);
+      }
+    },
+    addEventListener(event, cb) {
+      if (event === "message") {
+        listeners.add(cb);
+      }
+    },
+    removeEventListener(event, cb) {
+      if (event === "message") {
+        listeners.delete(cb);
+      }
+    },
+    close() {
+      listeners.clear();
+      pendingQueue.length = 0;
+      if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
+        socket.close();
+      }
+    },
+  };
+}
+
+function createBroadcastTransport(roomId) {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  const Channel = window.BroadcastChannel;
+  if (typeof Channel === "function") {
+    return new Channel(roomId);
+  }
+  return null;
+}
+
+function defaultTransportFactory(roomId, options = {}) {
+  const { wsUrl } = options;
+  const wsTransport = createWebSocketTransport(wsUrl);
+  if (wsTransport) {
+    return wsTransport;
+  }
+  const broadcastTransport = createBroadcastTransport(roomId);
+  if (broadcastTransport) {
+    return broadcastTransport;
   }
   return FALLBACK_TRANSPORT();
 }
 
 function safeParse(message) {
-  if (!message || typeof message !== "object") {
-    return null;
+  if (typeof message === "string") {
+    try {
+      message = JSON.parse(message);
+    } catch (error) {
+      return null;
+    }
   }
-  if (Array.isArray(message)) {
+  if (!message || typeof message !== "object" || Array.isArray(message)) {
     return null;
   }
   return {
@@ -79,6 +176,7 @@ export function createCommunicationChannel(options) {
     onEvent,
     transportFactory = defaultTransportFactory,
     heartbeatMs = HEARTBEAT_INTERVAL,
+    wsUrl,
   } = options || {};
 
   if (!roomId || !playerId) {
@@ -86,7 +184,8 @@ export function createCommunicationChannel(options) {
   }
 
   const channelName = `${CHANNEL_PREFIX}${roomId}`;
-  const transport = transportFactory(channelName);
+  const transportOptions = { wsUrl };
+  const transport = transportFactory(channelName, transportOptions) || FALLBACK_TRANSPORT();
   let closed = false;
   let heartbeatTimer = null;
 
