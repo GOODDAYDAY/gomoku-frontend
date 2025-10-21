@@ -24,6 +24,7 @@ import lobbyApiModule from "./lobby";
 import gameApiModule from "./game";
 import matchApiModule from "./match";
 import playerApiModule from "./player";
+import communicationApiModule from "./communication";
 
 // ==================== Export HTTP Client ====================
 export { api } from "./client";
@@ -62,6 +63,12 @@ export { matchApiModule as matchApi };
  * Handles player status checking (queue and room state)
  */
 export { playerApiModule as playerApi };
+
+/**
+ * Communication Module API
+ * Exposes realtime communication helpers (online count, etc.)
+ */
+export { communicationApiModule as communicationApi };
 
 // ==================== Backward Compatibility: Export authApi ====================
 /**

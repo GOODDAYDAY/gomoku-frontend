@@ -30,6 +30,7 @@ import {
   findWinningSequence,
 } from "../utils/board";
 import createCommunicationChannel from "../utils/communicationChannel";
+import { API_BASE_URL } from "../api/client";
 
 const POLL_INTERVAL_MS = 500;
 
@@ -586,6 +587,8 @@ export default function GameRoom() {
     if (!roomId || !playerId) {
       return undefined;
     }
+    const { token } = getAuthData() || {};
+    const wsUrl = buildCommunicationStreamUrl(API_BASE_URL, roomId, playerId, token);
     const channel = createCommunicationChannel({
       roomId,
       playerId,
@@ -633,6 +636,7 @@ export default function GameRoom() {
             break;
         }
       },
+      wsUrl,
     });
     communicationRef.current = channel;
     return () => {
@@ -1358,4 +1362,21 @@ export default function GameRoom() {
       </div>
     </div>
   );
+}
+
+function buildCommunicationStreamUrl(baseUrl, roomId, playerId, token) {
+  try {
+    const scheme = baseUrl.startsWith("https") ? "wss" : "ws";
+    const normalizedBase = baseUrl.replace(/^https?/, scheme);
+    const url = new URL("/api/communication/stream", normalizedBase.endsWith("/") ? normalizedBase : `${normalizedBase}/`);
+    url.searchParams.set("roomId", String(roomId));
+    url.searchParams.set("playerId", String(playerId));
+    if (token) {
+      url.searchParams.set("token", token);
+    }
+    return url.toString();
+  } catch (error) {
+    console.warn("Failed to build communication WebSocket URL", error);
+    return undefined;
+  }
 }
