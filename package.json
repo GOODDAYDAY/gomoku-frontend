@@ -33,6 +33,10 @@
     "build:test": "cross-env REACT_APP_ENV=test react-scripts build",
     "build:prod": "cross-env REACT_APP_ENV=production react-scripts build",
     "test": "react-scripts test",
+    "test:coverage": "react-scripts test --watchAll=false --coverage",
+    "sca": "audit-ci --config ./security/audit-ci.json",
+    "sast": "eslint --no-eslintrc --config security/.eslintrc.security.json --max-warnings=0 --ext .js,.jsx src",
+    "dast": "bash security/run-dast.sh",
     "eject": "react-scripts eject"
   },
   "eslintConfig": {
@@ -40,6 +44,20 @@
       "react-app",
       "react-app/jest"
     ]
+  },
+  "jest": {
+    "collectCoverageFrom": [
+      "src/utils/**/*.{js,jsx}",
+      "!src/utils/**/__tests__/**"
+    ],
+    "coverageThreshold": {
+      "global": {
+        "branches": 100,
+        "functions": 100,
+        "lines": 100,
+        "statements": 100
+      }
+    }
   },
   "browserslist": {
     "production": [
@@ -54,8 +72,11 @@
     ]
   },
   "devDependencies": {
+    "audit-ci": "^7.1.0",
     "autoprefixer": "^10.4.21",
     "cross-env": "^7.0.3",
+    "eslint": "^8.57.1",
+    "eslint-plugin-security": "^3.0.1",
     "postcss": "^8.5.6",
     "tailwindcss": "^3.4.10"
   }
