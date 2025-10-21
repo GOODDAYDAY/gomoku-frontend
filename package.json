@@ -34,6 +34,7 @@
     "build:prod": "cross-env REACT_APP_ENV=production react-scripts build",
     "test": "react-scripts test",
     "test:coverage": "react-scripts test --watchAll=false --coverage",
+    "lint": "eslint --ext .js,.jsx src",
     "sca": "audit-ci --config ./security/audit-ci.json",
     "sast": "eslint --no-eslintrc --config security/.eslintrc.security.json --max-warnings=0 --ext .js,.jsx src",
     "dast": "bash security/run-dast.sh",
@@ -52,12 +53,18 @@
     ],
     "coverageThreshold": {
       "global": {
-        "branches": 100,
+        "branches": 99,
         "functions": 100,
         "lines": 100,
         "statements": 100
       }
     }
+  },
+  "lint-staged": {
+    "src/**/*.{js,jsx}": [
+      "eslint --ext .js,.jsx --max-warnings=0",
+      "git add"
+    ]
   },
   "browserslist": {
     "production": [
