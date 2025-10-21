@@ -121,6 +121,47 @@ export async function login(params) {
   return res?.data || res;
 }
 
+const PUBLIC_PROFILE_ENDPOINTS = [
+  (id) => `/api/user/profile/${id}`,
+  (id) => `/api/user/public/${id}`,
+  (id) => `/api/user/info/${id}`,
+  (id) => `/api/user/${id}`,
+];
+
+/**
+ * Fetch a user's public profile.
+ * Falls back across known endpoint patterns and surfaces the first success.
+ *
+ * @param {string|number} userId - Target user ID
+ * @returns {Promise<Object>} Public profile payload
+ */
+export async function fetchPublicProfile(userId) {
+  const normalizedId = String(userId ?? "").trim();
+  if (!normalizedId) {
+    throw new Error("User ID is required");
+  }
+
+  let lastError;
+  for (const buildPath of PUBLIC_PROFILE_ENDPOINTS) {
+    try {
+      const res = await api.get(buildPath(normalizedId));
+      return res?.data || res;
+    } catch (error) {
+      lastError = error;
+      const status = error?.status ?? error?.data?.status;
+      if (status !== 404 && status !== 405) {
+        throw error;
+      }
+    }
+  }
+
+  if (lastError) {
+    throw lastError;
+  }
+
+  throw new Error("Public profile not available");
+}
+
 // ==================== Protected APIs (Requires JWT Token) ====================
 
 /**
@@ -179,8 +220,12 @@ export async function sendVerificationCode(params) {
  * Request body: UserResetPasswordRequest
  * Response format: ApiResult<Void>
  */
-export async function resetPassword(params) {
-  const { email, verificationCode, newPassword } = params;
+export async function resetPassword(params = {}) {
+  const { email, verificationCode, newPassword, userId } = params;
+
+  if (!newPassword) {
+    throw new Error("New password is required");
+  }
 
   // Get RSA public key
   const publicKey = await getPublicKey();
@@ -188,13 +233,35 @@ export async function resetPassword(params) {
   // Encrypt new password
   const encryptedNewPassword = rsaEncryptPkcs1v15(publicKey, newPassword);
 
+  const trimmedEmail =
+    typeof email === "string" ? email.trim() : "";
+  const trimmedCode =
+    typeof verificationCode === "string" ? verificationCode.trim() : "";
+
   const payload = {
-    email: (email || "").trim(),
-    verificationCode: (verificationCode || "").trim(),
     encryptedNewPassword,
+    ...(trimmedEmail ? { email: trimmedEmail } : {}),
+    ...(trimmedCode ? { verificationCode: trimmedCode } : {}),
   };
 
-  const res = await api.post("/api/user/reset-password", payload);
+  const headers = {};
+  let resolvedUserId = userId;
+  if (
+    (resolvedUserId === undefined || resolvedUserId === null) &&
+    typeof window !== "undefined" &&
+    window?.localStorage
+  ) {
+    resolvedUserId = localStorage.getItem("userId");
+  }
+
+  if (resolvedUserId !== undefined && resolvedUserId !== null) {
+    const normalizedUserId = String(resolvedUserId).trim();
+    if (normalizedUserId) {
+      headers["X-USER-ID"] = normalizedUserId;
+    }
+  }
+
+  const res = await api.post("/api/user/reset-password", payload, { headers });
   return res?.data || res;
 }
 
@@ -209,7 +276,18 @@ export async function resetPassword(params) {
  * Note: Requires authenticated state, userId will be extracted from token
  */
 export async function logout() {
-  const res = await api.post("/api/user/logout");
+  const headers = {};
+  if (typeof window !== "undefined" && window?.localStorage) {
+    const storedUserId = localStorage.getItem("userId");
+    if (storedUserId) {
+      const normalizedUserId = String(storedUserId).trim();
+      if (normalizedUserId) {
+        headers["X-USER-ID"] = normalizedUserId;
+      }
+    }
+  }
+
+  const res = await api.post("/api/user/logout", null, { headers });
   return res?.data || res;
 }
 
@@ -220,6 +298,7 @@ const userApiExports = {
   getPublicKey,
   register,
   login,
+  fetchPublicProfile,
   sendVerificationCode,
 
   // Protected APIs

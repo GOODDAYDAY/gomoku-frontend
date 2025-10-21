@@ -1,6 +1,11 @@
 import { api } from "./client";
 
-const LOBBY_ENDPOINTS = ["/api/gomoku/lobby", "/api/lobby", "/lobby"];
+const LOBBY_ENDPOINTS = [
+  "/api/gomoku/lobby",
+  "/api/lobby",
+  "/api/user/lobby",
+  "/lobby",
+];
 
 async function postWithFallback(pathSuffix, payload) {
   let lastError;

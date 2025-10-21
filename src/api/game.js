@@ -1,6 +1,12 @@
 import { api } from "./client";
 
-const GAME_ENDPOINTS = ["/api/gomoku/game", "/api/game", "/game"];
+const GAME_ENDPOINTS = [
+  "/api/gomoku/game",
+  "/api/game",
+  "/api/user/api/game",
+  "/api/user/game",
+  "/game",
+];
 
 async function requestGame(method, suffix, payload) {
   let lastError;

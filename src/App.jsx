@@ -21,6 +21,7 @@ import Signup from "./pages/Signup";
 import ResetPassword from "./pages/ResetPassword";
 import Credits from "./pages/Credits";
 import NotFound from "./pages/NotFound";
+import PublicProfile from "./pages/PublicProfile";
 
 export default function App() {
   return (
@@ -116,6 +117,14 @@ function AppContent() {
                     element={
                       <PageTransition>
                         <Profile />
+                      </PageTransition>
+                    }
+                  />
+                  <Route
+                    path="/players/:playerId"
+                    element={
+                      <PageTransition>
+                        <PublicProfile />
                       </PageTransition>
                     }
                   />
