@@ -4,7 +4,7 @@ import Navbar from "../components/Navbar";
 import BackgroundAnimation from "../components/BackgroundAnimation";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
-import { lobbyApi, matchApi, playerApi, communicationApi } from "../api";
+import { lobbyApi, matchApi, playerApi } from "../api";
 import { getAuthData, isAuthenticated } from "../utils/auth";
 
 export default function Home() {
@@ -16,7 +16,6 @@ export default function Home() {
   const [matchingMode, setMatchingMode] = useState(null); // "casual" or "ranked"
   const matchPollIntervalRef = useRef(null);
   const joinPollIntervalRef = useRef(null);
-  const [onlineCount, setOnlineCount] = useState(null);
 
   // Cleanup polling intervals on unmount
   useEffect(() => {
@@ -89,32 +88,6 @@ export default function Home() {
     };
 
     checkPlayerStatus();
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const fetchOnline = async () => {
-      try {
-        const count = await communicationApi.fetchOnlineCount();
-        if (!cancelled) {
-          const numeric = Number(count);
-          setOnlineCount(Number.isFinite(numeric) ? numeric : 0);
-        }
-      } catch (error) {
-        if (!cancelled) {
-          setOnlineCount(null);
-        }
-      }
-    };
-
-    fetchOnline();
-    const timer = setInterval(fetchOnline, 15000);
-
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
   }, []);
 
   const resolvePlayerId = () => {
@@ -373,12 +346,6 @@ export default function Home() {
         <p className="text-base sm:text-lg md:text-xl font-light relative z-10 mb-4 sm:mb-5 px-3">
           Challenge opponents and rise to the top!
         </p>
-        <div className="relative z-10 flex items-center justify-center text-sm sm:text-base text-gray-100/90">
-          <span className="uppercase tracking-wide mr-2 text-xs sm:text-sm text-gray-200/70">Players online</span>
-          <span className="text-lg sm:text-xl font-semibold text-[#FFD166]">
-            {onlineCount != null ? onlineCount : "—"}
-          </span>
-        </div>
       </section>
 
       {/* Main Content */}

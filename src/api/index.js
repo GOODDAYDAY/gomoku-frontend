@@ -20,6 +20,7 @@
  */
 
 import userApiModule from "./modules/user";
+import rankingApiModule from "./modules/ranking";
 import lobbyApiModule from "./lobby";
 import gameApiModule from "./game";
 import matchApiModule from "./match";
@@ -69,6 +70,12 @@ export { playerApiModule as playerApi };
  * Exposes realtime communication helpers (online count, etc.)
  */
 export { communicationApiModule as communicationApi };
+
+/**
+ * Ranking Module API
+ * Handles player ranking, leaderboards, and match settlement
+ */
+export { rankingApiModule as rankingApi };
 
 // ==================== Backward Compatibility: Export authApi ====================
 /**
