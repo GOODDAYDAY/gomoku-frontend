@@ -5,8 +5,8 @@
  * Reference backend API docs: gomuku-backend/user/
  */
 
-import { api } from "../client";
-import { rsaEncryptPkcs1v15 } from "../utils/rsa";
+import {api} from "../client";
+import {rsaEncryptPkcs1v15} from "../utils/rsa";
 
 // ==================== Public APIs (No authentication required) ====================
 
@@ -165,21 +165,24 @@ export async function fetchPublicProfile(userId) {
 // ==================== Protected APIs (Requires JWT Token) ====================
 
 /**
- * Verify JWT token validity
- * @returns {Promise<Object>} Verification response
+ * Get current user's profile (requires authentication)
+ * @returns {Promise<Object>} Current user's profile
  *
- * Backend endpoint: GET /api/user/verify
+ * Backend endpoint: GET /api/user/profile
  * Request headers: Authorization: Bearer <JWT_TOKEN>
- * Response format: ApiResult<UserVerifyResponse>
+ * Response format: ApiResult<UserProfileResponse>
  *
  * Response fields:
  * - userId: User ID
  * - email: Email address
  * - nickname: Nickname
- * - valid: Whether token is valid
+ * - avatarUrl: Avatar URL
+ * - country: Country
+ * - gender: Gender
+ * - status: Status
  */
-export async function verifyToken() {
-  const res = await api.get("/api/user/verify");
+export async function getCurrentUserProfile() {
+  const res = await api.get("/api/user/profile");
   return res?.data || res;
 }
 
@@ -302,7 +305,7 @@ const userApiExports = {
   sendVerificationCode,
 
   // Protected APIs
-  verifyToken,
+  getCurrentUserProfile,
   resetPassword,
   logout,
 };

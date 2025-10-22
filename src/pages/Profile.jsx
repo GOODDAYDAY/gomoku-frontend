@@ -1,21 +1,14 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, {useEffect, useMemo, useState} from "react";
 import SectionCard from "../components/SectionCard";
-import { Edit2, Mail, Lock, User, CheckCircle } from "lucide-react";
+import {CheckCircle, Edit2, Lock, Mail, User} from "lucide-react";
 import Select from "react-select";
 import countryList from "react-select-country-list";
 import BackgroundAnimation from "../components/BackgroundAnimation";
-import { fetchUserRank } from "../api/leaderboard";
-import { userApi, rankingApi } from "../api";
-import { addAuthChangeListener } from "../utils/authState";
-import { useNavigate } from "react-router-dom";
-import { toast } from "react-toastify";
-import {
-  createEmptyStats,
-  mapUserStats,
-  formatNumber,
-  formatPercentage,
-  sanitizePercentage,
-} from "../utils/profileStats";
+import {rankingApi, userApi} from "../api";
+import {addAuthChangeListener} from "../utils/authState";
+import {useNavigate} from "react-router-dom";
+import {toast} from "react-toastify";
+import {createEmptyStats, formatNumber, formatPercentage, sanitizePercentage,} from "../utils/profileStats";
 
 function findCountryOption(options, value) {
   if (!value || !Array.isArray(options)) return null;
@@ -167,7 +160,7 @@ export default function Profile() {
       setProfileError("");
       try {
         const [userData, rankingProfile] = await Promise.all([
-          userApi.verifyToken().catch((err) => {
+          userApi.getCurrentUserProfile().catch((err) => {
             throw err;
           }),
           rankingApi.getRankingProfile().catch((err) => {

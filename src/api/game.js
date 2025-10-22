@@ -1,4 +1,4 @@
-import { api } from "./client";
+import {api} from "./client";
 
 const GAME_ENDPOINTS = [
   "/api/gomoku/game",
@@ -196,6 +196,16 @@ export async function respondUndo(roomId, playerId, accept) {
   return sendGameAction(roomId, playerId, { type: accept ? "UNDO_AGREE" : "UNDO_DISAGREE" });
 }
 
+/**
+ * Request to restart the game after it finishes
+ * @param {string|number} roomId - Room ID
+ * @param {string|number} playerId - Player ID
+ * @returns {Promise<Object>} Game state
+ */
+export async function restartGame(roomId, playerId) {
+  return sendGameAction(roomId, playerId, {type: "RESTART"});
+}
+
 export const gameApi = {
   fetchGameState,
   sendGameAction,
@@ -206,6 +216,7 @@ export const gameApi = {
   respondDraw,
   requestUndo,
   respondUndo,
+  restartGame,
 };
 
 export default gameApi;

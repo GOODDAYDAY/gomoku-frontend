@@ -1,12 +1,11 @@
 import authUtils, {
-  saveAuthData,
-  getAuthData,
   clearAuthData,
+  getAuthData,
   isAuthenticated,
   login,
   logout,
-  verifyToken,
   onAuthStateChange,
+  saveAuthData,
 } from "../auth";
 
 jest.mock("../authState", () => ({
@@ -17,7 +16,6 @@ jest.mock("../../api", () => ({
   userApi: {
     login: jest.fn(),
     logout: jest.fn(),
-    verifyToken: jest.fn(),
   },
 }));
 
@@ -111,18 +109,6 @@ describe("auth utilities", () => {
     expect(localStorage.getItem("token")).toBe("raw-token");
   });
 
-  it("cleans up state when login fails", async () => {
-    userApi.login.mockRejectedValueOnce(new Error("Invalid credentials"));
-    localStorage.setItem("token", "stale");
-    localStorage.setItem("loggedIn", "1");
-
-    await expect(login({ username: "user", password: "bad" })).rejects.toThrow("Invalid credentials");
-
-    expect(localStorage.getItem("token")).toBeNull();
-    expect(localStorage.getItem("loggedIn")).toBeNull();
-    expect(emitAuthChange).toHaveBeenCalledTimes(2); // pre-clear + failure clear
-  });
-
   it("logs out even if API fails", async () => {
     userApi.logout.mockRejectedValueOnce(new Error("Network"));
     localStorage.setItem("token", "token");
@@ -136,36 +122,6 @@ describe("auth utilities", () => {
     expect(localStorage.getItem("loggedIn")).toBeNull();
     expect(emitAuthChange).toHaveBeenCalledTimes(1);
     consoleErrorSpy.mockRestore();
-  });
-
-  it("verifies token when authenticated", async () => {
-    userApi.verifyToken.mockResolvedValueOnce({ data: { valid: true } });
-    saveAuthData({ token: "abc", userId: 1 });
-
-    await expect(verifyToken()).resolves.toEqual({ valid: true });
-    expect(userApi.verifyToken).toHaveBeenCalledTimes(1);
-  });
-
-  it("supports verifyToken responses without data wrapper", async () => {
-    userApi.verifyToken.mockResolvedValueOnce({ valid: true });
-    saveAuthData({ token: "abc", userId: 1 });
-
-    await expect(verifyToken()).resolves.toEqual({ valid: true });
-  });
-
-  it("throws when verifying unauthenticated user", async () => {
-    await expect(verifyToken()).rejects.toThrow("No authentication token found");
-  });
-
-  it("clears auth data when token verification fails", async () => {
-    userApi.verifyToken.mockRejectedValueOnce(new Error("Expired"));
-    saveAuthData({ token: "expired", userId: 1 });
-
-    await expect(verifyToken()).rejects.toThrow("Expired");
-
-    expect(localStorage.getItem("token")).toBeNull();
-    expect(localStorage.getItem("loggedIn")).toBeNull();
-    expect(emitAuthChange).toHaveBeenCalledTimes(2); // save + clear in verifyToken catch
   });
 
   it("subscribes to auth state changes and cleans up", () => {

@@ -1,11 +1,10 @@
-import React, { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { Trophy, Medal, Star } from "lucide-react";
+import React, {useEffect, useState} from "react";
+import {Link} from "react-router-dom";
+import {Medal, Star, Trophy} from "lucide-react";
 import SectionCard from "../components/SectionCard";
 import BackgroundAnimation from "../components/BackgroundAnimation";
-import { fetchLeaderboard, fetchUserRank } from "../api/leaderboard";
-import { rankingApi, userApi } from "../api";
-import { addAuthChangeListener } from "../utils/authState";
+import {rankingApi, userApi} from "../api";
+import {addAuthChangeListener} from "../utils/authState";
 
 const readAuthStatus = () => {
   if (typeof window === "undefined") {
@@ -96,21 +95,12 @@ export default function Leaderboard() {
   };
 
   useEffect(() => {
-    if (!hasAuth) {
-      setLoading(false);
-      setLeaderboardRows([]);
-      setPodiumPlayers([]);
-      setUserRank(null);
-      setError("Please sign in to view the leaderboard.");
-      return;
-    }
-
     let cancelled = false;
     const load = async () => {
       setLoading(true);
       setError("");
       try {
-        // Use new ranking API to get all three leaderboards at once
+        // Leaderboard is a public API - no authentication required
         const leaderboardsData = await rankingApi.getTopLeaderboards().catch((err) => {
           throw err;
         });
@@ -130,15 +120,19 @@ export default function Leaderboard() {
           throw new Error("No leaderboard data available");
         }
 
-        // Extract top list and user rank
+        // Extract top list
         const normalizedEntries = normalizeNewLeaderboardEntries(currentLeaderboard.topList || []);
         setLeaderboardRows(normalizedEntries);
         setPodiumPlayers(normalizedEntries.slice(0, 3));
 
-        // Extract user rank from the leaderboard response
-        const meData = currentLeaderboard.me;
-        const normalizedUser = normalizeNewUserRank(meData, currentLeaderboard.totalPlayers);
-        setUserRank(normalizedUser);
+        // Extract user rank (only available if logged in)
+        if (hasAuth) {
+          const meData = currentLeaderboard.me;
+          const normalizedUser = normalizeNewUserRank(meData, currentLeaderboard.totalPlayers);
+          setUserRank(normalizedUser);
+        } else {
+          setUserRank(null);
+        }
 
         // Load user profiles for leaderboard entries
         const userIds = normalizedEntries
@@ -432,119 +426,6 @@ function normalizeNewUserRank(meData, totalPlayers) {
     score: meData?.score ?? 0,
     nickname: null,
     totalPlayers: totalPlayers ?? null,
-  };
-}
-
-function normalizeLeaderboardEntries(raw) {
-  const candidateList = Array.isArray(raw)
-    ? raw
-    : Array.isArray(raw?.entries)
-    ? raw.entries
-    : Array.isArray(raw?.leaderboard)
-    ? raw.leaderboard
-    : Array.isArray(raw?.list)
-    ? raw.list
-    : Array.isArray(raw?.players)
-    ? raw.players
-    : Array.isArray(raw?.data)
-    ? raw.data
-    : [];
-
-  if (!Array.isArray(candidateList)) {
-    return [];
-  }
-
-  return candidateList
-    .map((item, idx) => {
-      const rank =
-        item?.rank ??
-        item?.rankPosition ??
-        item?.position ??
-        item?.ranking ??
-        item?.order ??
-        idx + 1;
-      const score =
-        item?.score ??
-        item?.currentTotalScore ??
-        item?.totalScore ??
-        item?.points ??
-        item?.rating ??
-        null;
-      const name =
-        item?.nickname ??
-        item?.username ??
-        item?.playerName ??
-        item?.displayName ??
-        item?.name ??
-        `Player ${rank}`;
-
-      return {
-        id: item?.id ?? item?.userId ?? item?.playerId ?? null,
-        userId: item?.userId ?? item?.playerId ?? item?.id ?? null,
-        rank,
-        score,
-        name,
-        raw: item,
-      };
-    })
-    .sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
-}
-
-function normalizeUserRank(raw, leaderboardLength, leaderboardData) {
-  if (!raw) {
-    return null;
-  }
-
-  const payload =
-    raw && typeof raw === "object" && !Array.isArray(raw)
-      ? raw.data && typeof raw.data === "object" && !Array.isArray(raw.data)
-        ? raw.data
-        : raw
-      : null;
-
-  if (!payload || typeof payload !== "object") {
-    return null;
-  }
-
-  const rank =
-    payload?.rank ??
-    payload?.rankPosition ??
-    payload?.position ??
-    payload?.ranking ??
-    0;
-  const score =
-    payload?.score ??
-    payload?.currentTotalScore ??
-    payload?.totalScore ??
-    payload?.points ??
-    payload?.rating ??
-    null;
-  const nickname =
-    payload?.nickname ??
-    payload?.username ??
-    payload?.playerName ??
-    payload?.displayName ??
-    payload?.name ??
-    null;
-
-  const totalPlayers =
-    payload?.totalPlayers ??
-    (typeof leaderboardData === "object" && leaderboardData !== null
-      ? leaderboardData.totalPlayers ?? leaderboardData.count ?? leaderboardData.total
-      : null) ??
-    leaderboardLength ??
-    null;
-
-  return {
-    rank: typeof rank === "number" ? rank : Number(rank) || 0,
-    score: typeof score === "number" ? score : score != null ? Number(score) : null,
-    nickname,
-    totalPlayers:
-      typeof totalPlayers === "number"
-        ? totalPlayers
-        : totalPlayers != null
-        ? Number(totalPlayers)
-        : null,
   };
 }
 

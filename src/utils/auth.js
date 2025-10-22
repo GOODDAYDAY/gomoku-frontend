@@ -5,8 +5,8 @@
  * All auth-related operations should go through these utility functions.
  */
 
-import { userApi } from "../api";
-import { emitAuthChange } from "./authState";
+import {userApi} from "../api";
+import {emitAuthChange} from "./authState";
 
 // ==================== Constants ====================
 
@@ -90,61 +90,26 @@ export function isAuthenticated() {
  * @throws {Error} If login fails
  */
 export async function login(credentials) {
-  // Clear old auth data before login
-  clearAuthData();
+  clearAuthData(); // Clear old session before login
 
-  try {
-    const result = await userApi.login(credentials);
-    const data = result?.data || result;
+  const result = await userApi.login(credentials);
+  const data = result?.data || result;
 
-    // Save new auth data
-    saveAuthData(data);
-
-    return data;
-  } catch (error) {
-    // Ensure auth data is cleared on failure
-    clearAuthData();
-    throw error;
-  }
+  saveAuthData(data);
+  return data;
 }
 
 /**
  * Perform user logout
- * Calls backend logout API and clears local auth data
  * @returns {Promise<void>}
- * @throws {Error} If logout API call fails
  */
 export async function logout() {
   try {
-    // Call backend logout API to invalidate server-side token
     await userApi.logout();
   } catch (error) {
-    // Log error but still clear local data
     console.error("Logout API call failed:", error);
-    // Continue to clear local data even if API call fails
   } finally {
-    // Always clear local auth data
     clearAuthData();
-  }
-}
-
-/**
- * Verify current token validity
- * @returns {Promise<Object>} Verification response
- * @throws {Error} If token is invalid
- */
-export async function verifyToken() {
-  if (!isAuthenticated()) {
-    throw new Error("No authentication token found");
-  }
-
-  try {
-    const result = await userApi.verifyToken();
-    return result?.data || result;
-  } catch (error) {
-    // Token is invalid, clear auth data
-    clearAuthData();
-    throw error;
   }
 }
 
@@ -184,7 +149,6 @@ const authUtils = {
   // API operations
   login,
   logout,
-  verifyToken,
 
   // Event helpers
   onAuthStateChange,

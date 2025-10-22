@@ -178,6 +178,7 @@ export default function GameRoom() {
   const [requestingUndo, setRequestingUndo] = useState(false);
   const [proposingDraw, setProposingDraw] = useState(false);
   const [restarting, setRestarting] = useState(false);
+  const [pendingDrawRequest, setPendingDrawRequest] = useState(false);
 
   const pollTimerRef = useRef(null);
   const pollCallbackRef = useRef(() => {});
@@ -187,6 +188,8 @@ export default function GameRoom() {
   const emoteTimeoutRef = useRef(null);
   const mediaRecorderRef = useRef(null);
   const voiceStreamRef = useRef(null);
+  const lastDrawProposerRef = useRef(null);
+  const lastUndoRequesterRef = useRef(null);
 
   // Redirect if missing critical info
   useEffect(() => {
@@ -223,6 +226,94 @@ export default function GameRoom() {
   useEffect(() => {
     setIsMuted(!sound);
   }, [sound]);
+
+  // Manual refresh function - triggers immediate poll without waiting for timer
+  const refreshGameState = useCallback(() => {
+    if (pollCallbackRef.current) {
+      // Clear current timer
+      if (pollTimerRef.current) {
+        clearTimeout(pollTimerRef.current);
+      }
+      // Trigger immediate poll (which will reschedule itself)
+      pollCallbackRef.current();
+    }
+  }, []);
+
+  const resolveProfile = useCallback(
+      (id) => {
+        const key = String(id ?? "");
+        if (!key) {
+          return buildFallbackProfile("");
+        }
+        return playerProfiles[key] || buildFallbackProfile(key);
+      },
+      [playerProfiles]
+  );
+
+  // Determine current player's color, use string comparison to avoid precision issues
+  const playerColor = useMemo(() => {
+    if (!gameState || !playerId) return null;
+    if (gameState.blackPlayerId && String(gameState.blackPlayerId) === String(playerId)) {
+      return "black";
+    }
+    if (gameState.whitePlayerId && String(gameState.whitePlayerId) === String(playerId)) {
+      return "white";
+    }
+    return null;
+  }, [gameState, playerId]);
+
+  // Detect pending draw or undo requests from opponent
+  useEffect(() => {
+    if (!gameState || !playerId || !playerColor) return;
+
+    // Check for draw proposal
+    const drawProposer = gameState?.drawProposerColor;
+    if (drawProposer && drawProposer !== playerColor.toUpperCase()) {
+      // Opponent proposed draw
+      const drawKey = `${roomId}-${gameState.version}-${drawProposer}`;
+      if (lastDrawProposerRef.current !== drawKey) {
+        lastDrawProposerRef.current = drawKey;
+        setPendingDrawRequest(true);
+      }
+    } else {
+      if (pendingDrawRequest) {
+        setPendingDrawRequest(false);
+      }
+    }
+
+    // Check for undo request from lastAction
+    const lastAction = gameState?.lastAction;
+    if (lastAction?.type === "UNDO") {
+      const requester = lastAction.playerId;
+      if (requester && String(requester) !== String(playerId)) {
+        // Opponent requested undo
+        const undoKey = `${roomId}-${gameState.version}-${requester}-${lastAction.timestamp}`;
+        if (lastUndoRequesterRef.current !== undoKey) {
+          lastUndoRequesterRef.current = undoKey;
+          // Show undo confirmation dialog
+          const opponentProfile = resolveProfile(requester);
+          const confirmUndo = window.confirm(
+              `${opponentProfile.nickname} wants to undo their last move. Do you agree?`
+          );
+          if (confirmUndo) {
+            gameApi.respondUndo(roomId, playerId, true).then(() => {
+              toast.success("Undo approved.");
+              refreshGameState();
+            }).catch((err) => {
+              toast.error(err?.message || "Failed to approve undo.");
+            });
+          } else {
+            gameApi.respondUndo(roomId, playerId, false).then(() => {
+              toast.info("Undo declined.");
+              refreshGameState();
+            }).catch((err) => {
+              toast.error(err?.message || "Failed to decline undo.");
+            });
+          }
+        }
+      }
+    }
+  }, [gameState, playerId, playerColor, roomId, pendingDrawRequest, resolveProfile, refreshGameState]);
 
   useEffect(() => {
     const ids = Array.from(
@@ -346,18 +437,6 @@ export default function GameRoom() {
     };
   }, [roomId, playerId]);
 
-  // Manual refresh function - triggers immediate poll without waiting for timer
-  const refreshGameState = useCallback(() => {
-    if (pollCallbackRef.current) {
-      // Clear current timer
-      if (pollTimerRef.current) {
-        clearTimeout(pollTimerRef.current);
-      }
-      // Trigger immediate poll (which will reschedule itself)
-      pollCallbackRef.current();
-    }
-  }, []);
-
   const boardSize = gameState?.currentState?.boardSize || BOARD_DEFAULT_SIZE;
   const boardMatrix = useMemo(
     () => mapBoardSnapshot(gameState?.currentState),
@@ -378,29 +457,6 @@ export default function GameRoom() {
       : gameState?.currentState?.currentTurn === "WHITE"
       ? "white"
       : null;
-
-  // Determine current player's color, use string comparison to avoid precision issues
-  const playerColor = useMemo(() => {
-    if (!gameState || !playerId) return null;
-    if (gameState.blackPlayerId && String(gameState.blackPlayerId) === String(playerId)) {
-      return "black";
-    }
-    if (gameState.whitePlayerId && String(gameState.whitePlayerId) === String(playerId)) {
-      return "white";
-    }
-    return null;
-  }, [gameState, playerId]);
-
-  const resolveProfile = useCallback(
-    (id) => {
-      const key = String(id ?? "");
-      if (!key) {
-        return buildFallbackProfile("");
-      }
-      return playerProfiles[key] || buildFallbackProfile(key);
-    },
-    [playerProfiles]
-  );
 
   const handleViewProfile = useCallback(
     (id) => {
@@ -811,6 +867,20 @@ export default function GameRoom() {
     }
   };
 
+  const handleRespondDraw = async (accept) => {
+    if (!roomId || !playerId) return;
+    try {
+      const state = await gameApi.respondDraw(roomId, playerId, accept);
+      setGameState(state);
+      toast.success(accept ? "Draw accepted." : "Draw declined.");
+      setPendingDrawRequest(false);
+      lastDrawProposerRef.current = null;
+      refreshGameState();
+    } catch (err) {
+      toast.error(err?.message || "Failed to respond to draw.");
+    }
+  };
+
   const handleRequestUndo = async () => {
     if (!roomId || !playerId) return;
     setRequestingUndo(true);
@@ -912,9 +982,9 @@ export default function GameRoom() {
     }
     setRestarting(true);
     try {
-      const state = await gameApi.readyUp(roomId, playerId);
+      const state = await gameApi.restartGame(roomId, playerId);
       setGameState(state);
-      toast.info("Restart requested. Waiting for players to ready up.");
+      toast.info("Restart requested. Waiting for opponent to accept.");
       refreshGameState();
     } catch (err) {
       toast.error(err?.message || "Failed to restart the game.");
@@ -1418,6 +1488,35 @@ export default function GameRoom() {
             </SectionCard>
           </div>
         </div>
+
+        {/* Draw Request Modal */}
+        {pendingDrawRequest && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+              <div
+                  className="bg-white dark:bg-[#0F2538] rounded-xl shadow-2xl p-6 max-w-md w-full mx-4 border-2 border-[#EF7C00]">
+                <h3 className="text-xl font-bold mb-4 text-[#003D7C] dark:text-[#FFD166]">
+                  Draw Proposal
+                </h3>
+                <p className="mb-6 text-gray-700 dark:text-gray-300">
+                  Your opponent has proposed a draw. Do you agree to end the game in a draw?
+                </p>
+                <div className="flex gap-3 justify-end">
+                  <button
+                      onClick={() => handleRespondDraw(false)}
+                      className="px-4 py-2 rounded-md font-semibold bg-gray-300 dark:bg-gray-700 hover:bg-gray-400 dark:hover:bg-gray-600 transition"
+                  >
+                    Decline
+                  </button>
+                  <button
+                      onClick={() => handleRespondDraw(true)}
+                      className="px-4 py-2 rounded-md font-semibold bg-[#EF7C00] text-white hover:bg-[#D66D00] transition"
+                  >
+                    Accept Draw
+                  </button>
+                </div>
+              </div>
+            </div>
+        )}
       </div>
     </div>
   );

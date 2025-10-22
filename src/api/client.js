@@ -1,4 +1,12 @@
-// Simple API client using fetch
+/**
+ * API Client with automatic authentication handling
+ *
+ * Features:
+ * - Automatic JWT token injection
+ * - Global 401 response interceptor (auto-clears auth state)
+ * - Unified error handling
+ */
+
 // API base URL based on environment
 const getApiBase = () => {
   const env = process.env.REACT_APP_ENV;
@@ -25,13 +33,29 @@ console.log(`[API Client] Environment: ${process.env.REACT_APP_ENV || 'default (
 console.log(`[API Client] Using API Base: ${API_BASE}`);
 
 /**
- * Send HTTP request
+ * Clear authentication state
+ * Separated to avoid circular dependency with auth utils
+ */
+function clearAuthState() {
+  if (typeof window !== "undefined" && window?.localStorage) {
+    localStorage.removeItem("token");
+    localStorage.removeItem("userId");
+    localStorage.removeItem("nickname");
+    localStorage.removeItem("email");
+    localStorage.removeItem("loggedIn");
+  }
+}
+
+/**
+ * Send HTTP request with automatic 401 handling
  * @param {string} path - API path
  * @param {Object} options - Request options
  * @returns {Promise<any>} Response data
  *
- * Note: X-User-Id header is automatically added by API Gateway based on JWT token
- * Frontend should not manually set this header to ensure security and consistency
+ * Global behaviors:
+ * - Automatically injects JWT token from localStorage
+ * - On 401 response: clears auth state and throws error
+ * - X-User-Id header is added by API Gateway (not frontend)
  */
 async function request(path, { method = "GET", headers = {}, body } = {}) {
   const token =
@@ -43,7 +67,6 @@ async function request(path, { method = "GET", headers = {}, body } = {}) {
     method,
     headers: {
       "Content-Type": "application/json",
-      // Only send Authorization token, X-User-Id is handled by gateway
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...headers,
     },
@@ -54,7 +77,18 @@ async function request(path, { method = "GET", headers = {}, body } = {}) {
   const contentType = res.headers.get("content-type") || "";
   const data = contentType.includes("application/json") ? await res.json().catch(() => ({})) : await res.text();
 
-  // Handle HTTP errors
+  // Global 401 interceptor: clear auth state on unauthorized
+  if (res.status === 401) {
+    clearAuthState();
+    const message = data?.errorMsg || data?.message || "Session expired. Please login again.";
+    const err = new Error(message);
+    err.status = 401;
+    err.data = data;
+    err.errorCode = data?.errorCode;
+    throw err;
+  }
+
+  // Handle other HTTP errors
   if (!res.ok) {
     const message = data?.errorMsg || data?.message || data?.error || res.statusText || "Request failed";
     const err = new Error(message);
