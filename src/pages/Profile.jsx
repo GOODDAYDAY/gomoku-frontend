@@ -6,7 +6,7 @@ import countryList from "react-select-country-list";
 import BackgroundAnimation from "../components/BackgroundAnimation";
 import {rankingApi, userApi} from "../api";
 import {addAuthChangeListener} from "../utils/authState";
-import {useNavigate} from "react-router-dom";
+import {useNavigate, useParams} from "react-router-dom";
 import {toast} from "react-toastify";
 import {createEmptyStats, formatNumber, formatPercentage, sanitizePercentage,} from "../utils/profileStats";
 
@@ -107,6 +107,7 @@ function mapRankingProfile(rankingProfile) {
 
 export default function Profile() {
   const navigate = useNavigate();
+  const {userId: urlUserId} = useParams(); // Get userId from URL
   const [avatarSeed, setAvatarSeed] = useState("gomoku");
   const [nickname, setNickname] = useState("");
   const [email, setEmail] = useState("");
@@ -119,6 +120,10 @@ export default function Profile() {
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [profileError, setProfileError] = useState("");
   const [authVersion, setAuthVersion] = useState(0);
+
+  // Determine if viewing own profile or another user's profile
+  const isOwnProfile = !urlUserId;
+  const targetUserId = urlUserId || (typeof window !== "undefined" && window?.localStorage ? localStorage.getItem("userId") : null);
 
   const options = useMemo(() => countryList().getData(), []);
 
@@ -139,12 +144,7 @@ export default function Profile() {
   useEffect(() => {
     let cancelled = false;
 
-    const token =
-      typeof window !== "undefined" && window?.localStorage
-        ? localStorage.getItem("token")
-        : null;
-
-    if (!token) {
+    if (!targetUserId) {
       setProfileError("Please sign in to view your profile.");
       setStats(createEmptyStats());
       setUserId("");
@@ -160,7 +160,7 @@ export default function Profile() {
       setProfileError("");
       try {
         const [userData, rankingProfile] = await Promise.all([
-          userApi.getCurrentUserProfile().catch((err) => {
+          userApi.fetchPublicProfile(targetUserId).catch((err) => {
             throw err;
           }),
           rankingApi.getRankingProfile().catch((err) => {
@@ -219,7 +219,7 @@ export default function Profile() {
     return () => {
       cancelled = true;
     };
-  }, [options, authVersion]);
+  }, [options, authVersion, targetUserId]);
 
   const regenerateAvatar = () => {
     const newSeed = Math.random().toString(36).substring(7);
@@ -301,12 +301,14 @@ export default function Profile() {
                 className="w-full h-full"
               />
             </div>
-            <button
-              onClick={regenerateAvatar}
-              className="mt-3 flex items-center gap-2 text-sm px-3 py-1 rounded-md bg-gradient-to-r from-[#003D7C] to-[#004C99] hover:from-[#EF7C00] hover:to-[#FF9B1A] text-white"
-            >
-              <Edit2 size={14} /> Regenerate
-            </button>
+            {isOwnProfile && (
+                <button
+                    onClick={regenerateAvatar}
+                    className="mt-3 flex items-center gap-2 text-sm px-3 py-1 rounded-md bg-gradient-to-r from-[#003D7C] to-[#004C99] hover:from-[#EF7C00] hover:to-[#FF9B1A] text-white"
+                >
+                  <Edit2 size={14}/> Regenerate
+                </button>
+            )}
           </div>
 
           <div className="flex flex-col w-full sm:w-1/2">
@@ -382,79 +384,82 @@ export default function Profile() {
         </SectionCard>
       )}
 
-      {/* Account Section */}
-      <SectionCard
-        title="Account Information"
-        className="w-full max-w-3xl mb-8 bg-white dark:bg-[#0F2538] shadow-lg rounded-xl p-6"
-      >
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <InputField icon={<User size={16} />} label="User ID" value={userId} readOnly />
-          <InputField icon={<User size={16} />} label="Nickname" value={nickname} onChange={(e) => setNickname(e.target.value)} />
-          <div className="flex flex-col">
-            <label className="text-xs mb-1 text-gray-500 dark:text-gray-400">Country</label>
-            <Select
-              options={options}
-              value={country}
-              onChange={setCountry}
-              formatOptionLabel={(opt) => (
-                <div className="flex items-center gap-2">
-                  <span>{getFlag(opt.value)}</span>
-                  <span>{opt.label}</span>
+        {/* Account Section - Only show for own profile */}
+        {isOwnProfile && (
+            <>
+              <SectionCard
+                  title="Account Information"
+                  className="w-full max-w-3xl mb-8 bg-white dark:bg-[#0F2538] shadow-lg rounded-xl p-6"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <InputField icon={<User size={16}/>} label="User ID" value={userId} readOnly/>
+                  <InputField icon={<User size={16}/>} label="Nickname" value={nickname}
+                              onChange={(e) => setNickname(e.target.value)}/>
+                  <div className="flex flex-col">
+                    <label className="text-xs mb-1 text-gray-500 dark:text-gray-400">Country</label>
+                    <Select
+                        options={options}
+                        value={country}
+                        onChange={setCountry}
+                        formatOptionLabel={(opt) => (
+                            <div className="flex items-center gap-2">
+                              <span>{getFlag(opt.value)}</span>
+                              <span>{opt.label}</span>
+                            </div>
+                        )}
+                        styles={selectStyle}
+                    />
+                  </div>
                 </div>
-              )}
-              styles={selectStyle}
-            />
-          </div>
-        </div>
-      </SectionCard>
+              </SectionCard>
 
-      {/* Email */}
-      <SectionCard
-        title="Email & Verification"
-        className="w-full max-w-3xl mb-8 bg-white dark:bg-[#0F2538] shadow-lg rounded-xl p-6"
-      >
-        <InputField
-          icon={<Mail size={16} />}
-          label="Email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-        <OtpBlock
-          otp={emailOtp}
-          setOtp={setEmailOtp}
-          otpSent={emailOtpSent}
-          onSend={sendOtp}
-          onVerify={verifyOtp}
-        />
-      </SectionCard>
+              {/* Email */}
+              <SectionCard
+                  title="Email & Verification"
+                  className="w-full max-w-3xl mb-8 bg-white dark:bg-[#0F2538] shadow-lg rounded-xl p-6"
+              >
+                <InputField
+                    icon={<Mail size={16}/>}
+                    label="Email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                />
+                <OtpBlock
+                    otp={emailOtp}
+                    setOtp={setEmailOtp}
+                    otpSent={emailOtpSent}
+                    onSend={sendOtp}
+                    onVerify={verifyOtp}
+                />
+              </SectionCard>
 
-      {/* Password */}
-      <SectionCard
-        title="Change Password"
-        className="w-full max-w-3xl mb-8 bg-white dark:bg-[#0F2538] shadow-lg rounded-xl p-6"
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-          To change your password, you'll need to verify your email with a verification code for security.
-        </p>
-        <button
-          onClick={() => navigate("/reset-password", { state: { email } })}
-          className="flex items-center gap-2 px-4 py-2 rounded-md bg-gradient-to-r from-[#003D7C] to-[#004C99] hover:from-[#EF7C00] hover:to-[#FF9B1A] text-white font-semibold shadow-md transition-all"
-        >
-          <Lock size={16} />
-          Change Password
-        </button>
-      </SectionCard>
+              {/* Password */}
+              <SectionCard
+                  title="Change Password"
+                  className="w-full max-w-3xl mb-8 bg-white dark:bg-[#0F2538] shadow-lg rounded-xl p-6"
+              >
+                <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+                  To change your password, you'll need to verify your email with a verification code for security.
+                </p>
+                <button
+                    onClick={() => navigate("/reset-password", {state: {email}})}
+                    className="flex items-center gap-2 px-4 py-2 rounded-md bg-gradient-to-r from-[#003D7C] to-[#004C99] hover:from-[#EF7C00] hover:to-[#FF9B1A] text-white font-semibold shadow-md transition-all"
+                >
+                  <Lock size={16}/>
+                  Change Password
+                </button>
+              </SectionCard>
 
-      {/* Stats moved inside Avatar & Level section */}
-
-      {/* Save Changes Button */}
-      <button
-        onClick={handleSaveChanges}
-        disabled={loadingProfile || !!profileError}
-        className="px-6 py-2 mb-8 rounded-md bg-gradient-to-r from-[#003D7C] to-[#004C99] hover:from-[#EF7C00] hover:to-[#FF9B1A] text-white font-semibold shadow-md disabled:opacity-60 disabled:cursor-not-allowed"
-      >
-        {loadingProfile ? "Loading..." : "Save Changes"}
-      </button>
+              {/* Save Changes Button */}
+              <button
+                  onClick={handleSaveChanges}
+                  disabled={loadingProfile || !!profileError}
+                  className="px-6 py-2 mb-8 rounded-md bg-gradient-to-r from-[#003D7C] to-[#004C99] hover:from-[#EF7C00] hover:to-[#FF9B1A] text-white font-semibold shadow-md disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {loadingProfile ? "Loading..." : "Save Changes"}
+              </button>
+            </>
+        )}
 
       {/* Confirmation Popup */}
       {showPopup && (

@@ -248,38 +248,30 @@ export default function Leaderboard() {
         )}
       </SectionCard>
 
-      {/* 🧍 Player Rank Bar (between podium and table) */}
-      <footer className="w-full max-w-5xl bg-gradient-to-r from-[#003D7C] to-[#002B5C] dark:from-[#0F2538] dark:to-[#0C1B2C] text-white px-6 py-3 flex flex-col sm:flex-row items-center justify-between shadow-lg rounded-xl my-6">
-        {userRank && userRank.rank != null && userRank.rank > 0 ? (
-          <>
-            <div className="flex items-center gap-2 text-sm sm:text-base">
-              <span className="font-semibold text-[#FFD166]">Your Rank:</span>
-              <span className="font-bold text-white">
-                #{userRank.rank}
-              </span>
-              {userRank.totalPlayers ? (
-                <span className="text-gray-200 text-sm">
-                  / {userRank.totalPlayers} Players
-                </span>
-              ) : null}
-            </div>
-
-            <div className="flex items-center gap-3 mt-2 sm:mt-0">
-              <span className="font-semibold text-[#FFD166]">Score:</span>
-              <span className="font-bold text-white">
-                {userRank.score != null ? userRank.score : "—"}
-              </span>
-            </div>
-          </>
-        ) : (
-          <div className="text-sm sm:text-base text-center w-full">
-            <span className="font-semibold text-[#FFD166]">Unranked:</span>{" "}
-            <span className="text-gray-100">
-              Win some games to appear on the leaderboard.
+        {/* 🧍 Player Rank Bar (between podium and table) - Only show if user is ranked */}
+        {hasAuth && userRank && userRank.rank != null && userRank.rank > 0 && (
+            <footer
+                className="w-full max-w-5xl bg-gradient-to-r from-[#003D7C] to-[#002B5C] dark:from-[#0F2538] dark:to-[#0C1B2C] text-white px-6 py-3 flex flex-col sm:flex-row items-center justify-between shadow-lg rounded-xl my-6">
+              <div className="flex items-center gap-2 text-sm sm:text-base">
+                <span className="font-semibold text-[#FFD166]">Your Rank:</span>
+                <span className="font-bold text-white">
+              #{userRank.rank}
             </span>
-          </div>
+                {userRank.totalPlayers ? (
+                    <span className="text-gray-200 text-sm">
+                / {userRank.totalPlayers} Players
+              </span>
+                ) : null}
+              </div>
+
+              <div className="flex items-center gap-3 mt-2 sm:mt-0">
+                <span className="font-semibold text-[#FFD166]">Score:</span>
+                <span className="font-bold text-white">
+              {userRank.score != null ? userRank.score : "—"}
+            </span>
+              </div>
+            </footer>
         )}
-      </footer>
 
       {/* 🪶 Top 50 Table */}
       <SectionCard
@@ -336,7 +328,7 @@ export default function Leaderboard() {
                             />
                           )}
                           <Link
-                            to="/profile"
+                              to={isCurrentUser ? "/profile" : `/profile/${row.userId}`}
                             className={`${
                               isCurrentUser
                                 ? "text-[#EF7C00] dark:text-[#FFD166] font-bold"
@@ -460,13 +452,10 @@ function PodiumPlayer({ position, player, userProfile, height, color, glow = fal
   const displayScore = player?.score == null ? "—" : player.score;
   const avatarUrl = userProfile?.avatarUrl;
   const shouldGlow = glow && !!player;
+  const profileLink = player?.userId ? `/profile/${player.userId}` : null;
 
-  return (
-    <div
-      className={`flex flex-col items-center justify-end relative w-24 sm:w-28 md:w-36 ${
-        shouldGlow ? "animate-glow" : ""
-      }`}
-    >
+  const podiumContent = (
+      <>
       {/* Glow behind #1 */}
       {shouldGlow && (
         <div className="absolute -top-6 sm:-top-8 w-16 sm:w-24 h-16 sm:h-24 bg-[#FFD700] opacity-20 rounded-full blur-2xl animate-pulse"></div>
@@ -499,6 +488,29 @@ function PodiumPlayer({ position, player, userProfile, height, color, glow = fal
         {medal}
         <span className="text-xs sm:text-sm font-semibold">{position}</span>
       </div>
+      </>
+  );
+
+  if (profileLink) {
+    return (
+        <Link
+            to={profileLink}
+            className={`flex flex-col items-center justify-end relative w-24 sm:w-28 md:w-36 ${
+                shouldGlow ? "animate-glow" : ""
+            } hover:scale-105 transition-transform cursor-pointer`}
+        >
+          {podiumContent}
+        </Link>
+    );
+  }
+
+  return (
+      <div
+          className={`flex flex-col items-center justify-end relative w-24 sm:w-28 md:w-36 ${
+              shouldGlow ? "animate-glow" : ""
+          }`}
+      >
+        {podiumContent}
     </div>
   );
 }

@@ -168,7 +168,7 @@ export async function fetchPublicProfile(userId) {
  * Get current user's profile (requires authentication)
  * @returns {Promise<Object>} Current user's profile
  *
- * Backend endpoint: GET /api/user/profile
+ * Backend endpoint: GET /api/user/{userId}
  * Request headers: Authorization: Bearer <JWT_TOKEN>
  * Response format: ApiResult<UserProfileResponse>
  *
@@ -182,7 +182,16 @@ export async function fetchPublicProfile(userId) {
  * - status: Status
  */
 export async function getCurrentUserProfile() {
-  const res = await api.get("/api/user/profile");
+  // Get userId from localStorage
+  const userId = typeof window !== "undefined" && window?.localStorage
+      ? localStorage.getItem("userId")
+      : null;
+
+  if (!userId) {
+    throw new Error("No user ID found");
+  }
+
+  const res = await api.get(`/api/user/${userId}`);
   return res?.data || res;
 }
 

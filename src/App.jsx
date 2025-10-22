@@ -1,10 +1,10 @@
 import React from "react";
-import { BrowserRouter as Router, Routes, Route, useLocation } from "react-router-dom";
-import { AnimatePresence, motion } from "framer-motion";
-import { ToastContainer } from "react-toastify";
+import {BrowserRouter as Router, Route, Routes, useLocation} from "react-router-dom";
+import {AnimatePresence, motion} from "framer-motion";
+import {ToastContainer} from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
-import { SettingsProvider } from "./context/SettingsContext";
-import { LoaderProvider } from "./context/LoaderContext";
+import {SettingsProvider} from "./context/SettingsContext";
+import {LoaderProvider} from "./context/LoaderContext";
 import Navbar from "./components/Navbar";
 import InstallPrompt from "./components/InstallPrompt";
 import BackgroundMusic from "./components/BackgroundMusic";
@@ -116,6 +116,14 @@ function AppContent() {
                     path="/profile"
                     element={
                       <PageTransition>
+                          <Profile/>
+                      </PageTransition>
+                    }
+                  />
+                    <Route
+                        path="/profile/:userId"
+                        element={
+                            <PageTransition>
                         <Profile />
                       </PageTransition>
                     }

@@ -1,4 +1,4 @@
-import { api } from "./client";
+import {api} from "./client";
 
 const MATCH_ENDPOINTS = [
   "/api/gomoku/match",
@@ -45,8 +45,22 @@ export async function startMatch(mode, playerId) {
   return res?.data || res;
 }
 
+/**
+ * Cancel ongoing match request
+ * @param {string} playerId - Player ID
+ * @returns {Promise<Object>} Cancel response
+ */
+export async function cancelMatch(playerId) {
+  const payload = {
+    playerId: normalizePlayerId(playerId),
+  };
+  const res = await postWithFallback("/cancel", payload);
+  return res?.data || res;
+}
+
 export const matchApi = {
   startMatch,
+  cancelMatch,
 };
 
 export default matchApi;

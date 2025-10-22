@@ -1,11 +1,11 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, {useEffect, useRef, useState} from "react";
 import SectionCard from "../components/SectionCard";
 import Navbar from "../components/Navbar";
 import BackgroundAnimation from "../components/BackgroundAnimation";
-import { Link, useNavigate } from "react-router-dom";
-import { toast } from "react-toastify";
-import { lobbyApi, matchApi, playerApi } from "../api";
-import { getAuthData, isAuthenticated } from "../utils/auth";
+import {Link, useNavigate} from "react-router-dom";
+import {toast} from "react-toastify";
+import {lobbyApi, matchApi, playerApi} from "../api";
+import {getAuthData, isAuthenticated} from "../utils/auth";
 
 export default function Home() {
   const navigate = useNavigate();
@@ -181,11 +181,19 @@ export default function Home() {
     }
   };
 
-  const handleCancelMatch = () => {
+  const handleCancelMatch = async () => {
     stopMatchPolling();
     setMatching(false);
     setMatchingMode(null);
-    toast.info("Match search cancelled.");
+
+    // Call cancel match API
+    try {
+      await matchApi.cancelMatch(resolvePlayerId());
+      toast.info("Match search cancelled.");
+    } catch (err) {
+      console.error("Failed to cancel match:", err);
+      toast.info("Match search cancelled locally.");
+    }
   };
 
   const pollJoinRoomStatus = async (code, playerId) => {

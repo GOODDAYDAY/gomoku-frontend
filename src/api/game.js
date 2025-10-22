@@ -202,8 +202,19 @@ export async function respondUndo(roomId, playerId, accept) {
  * @param {string|number} playerId - Player ID
  * @returns {Promise<Object>} Game state
  */
-export async function restartGame(roomId, playerId) {
+export async function requestRestart(roomId, playerId) {
   return sendGameAction(roomId, playerId, {type: "RESTART"});
+}
+
+/**
+ * Respond to restart request
+ * @param {string|number} roomId - Room ID
+ * @param {string|number} playerId - Player ID
+ * @param {boolean} accept - Whether to accept the restart
+ * @returns {Promise<Object>} Game state
+ */
+export async function respondRestart(roomId, playerId, accept) {
+  return sendGameAction(roomId, playerId, {type: accept ? "RESTART_AGREE" : "RESTART_DISAGREE"});
 }
 
 export const gameApi = {
@@ -216,7 +227,8 @@ export const gameApi = {
   respondDraw,
   requestUndo,
   respondUndo,
-  restartGame,
+  requestRestart,
+  respondRestart,
 };
 
 export default gameApi;

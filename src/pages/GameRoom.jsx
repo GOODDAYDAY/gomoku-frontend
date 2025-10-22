@@ -179,6 +179,8 @@ export default function GameRoom() {
   const [proposingDraw, setProposingDraw] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const [pendingDrawRequest, setPendingDrawRequest] = useState(false);
+  const [pendingUndoRequest, setPendingUndoRequest] = useState(false);
+  const [pendingRestartRequest, setPendingRestartRequest] = useState(false);
 
   const pollTimerRef = useRef(null);
   const pollCallbackRef = useRef(() => {});
@@ -290,30 +292,32 @@ export default function GameRoom() {
         const undoKey = `${roomId}-${gameState.version}-${requester}-${lastAction.timestamp}`;
         if (lastUndoRequesterRef.current !== undoKey) {
           lastUndoRequesterRef.current = undoKey;
-          // Show undo confirmation dialog
-          const opponentProfile = resolveProfile(requester);
-          const confirmUndo = window.confirm(
-              `${opponentProfile.nickname} wants to undo their last move. Do you agree?`
-          );
-          if (confirmUndo) {
-            gameApi.respondUndo(roomId, playerId, true).then(() => {
-              toast.success("Undo approved.");
-              refreshGameState();
-            }).catch((err) => {
-              toast.error(err?.message || "Failed to approve undo.");
-            });
-          } else {
-            gameApi.respondUndo(roomId, playerId, false).then(() => {
-              toast.info("Undo declined.");
-              refreshGameState();
-            }).catch((err) => {
-              toast.error(err?.message || "Failed to decline undo.");
-            });
-          }
+          setPendingUndoRequest(true);
         }
       }
+    } else {
+      if (pendingUndoRequest) {
+        setPendingUndoRequest(false);
+      }
     }
-  }, [gameState, playerId, playerColor, roomId, pendingDrawRequest, resolveProfile, refreshGameState]);
+
+    // Check for restart request from lastAction
+    if (lastAction?.type === "RESTART") {
+      const requester = lastAction.playerId;
+      if (requester && String(requester) !== String(playerId)) {
+        // Opponent requested restart
+        const restartKey = `${roomId}-${gameState.version}-${requester}-${lastAction.timestamp}`;
+        if (lastUndoRequesterRef.current !== restartKey) {
+          lastUndoRequesterRef.current = restartKey;
+          setPendingRestartRequest(true);
+        }
+      }
+    } else {
+      if (pendingRestartRequest) {
+        setPendingRestartRequest(false);
+      }
+    }
+  }, [gameState, playerId, playerColor, roomId, pendingDrawRequest, pendingUndoRequest, pendingRestartRequest, resolveProfile, refreshGameState]);
 
   useEffect(() => {
     const ids = Array.from(
@@ -881,6 +885,34 @@ export default function GameRoom() {
     }
   };
 
+  const handleRespondUndo = async (accept) => {
+    if (!roomId || !playerId) return;
+    try {
+      const state = await gameApi.respondUndo(roomId, playerId, accept);
+      setGameState(state);
+      toast.success(accept ? "Undo approved." : "Undo declined.");
+      setPendingUndoRequest(false);
+      lastUndoRequesterRef.current = null;
+      refreshGameState();
+    } catch (err) {
+      toast.error(err?.message || "Failed to respond to undo.");
+    }
+  };
+
+  const handleRespondRestart = async (accept) => {
+    if (!roomId || !playerId) return;
+    try {
+      const state = await gameApi.respondRestart(roomId, playerId, accept);
+      setGameState(state);
+      toast.success(accept ? "Restart accepted." : "Restart declined.");
+      setPendingRestartRequest(false);
+      lastUndoRequesterRef.current = null;
+      refreshGameState();
+    } catch (err) {
+      toast.error(err?.message || "Failed to respond to restart.");
+    }
+  };
+
   const handleRequestUndo = async () => {
     if (!roomId || !playerId) return;
     setRequestingUndo(true);
@@ -982,7 +1014,7 @@ export default function GameRoom() {
     }
     setRestarting(true);
     try {
-      const state = await gameApi.restartGame(roomId, playerId);
+      const state = await gameApi.requestRestart(roomId, playerId);
       setGameState(state);
       toast.info("Restart requested. Waiting for opponent to accept.");
       refreshGameState();
@@ -1512,6 +1544,64 @@ export default function GameRoom() {
                       className="px-4 py-2 rounded-md font-semibold bg-[#EF7C00] text-white hover:bg-[#D66D00] transition"
                   >
                     Accept Draw
+                  </button>
+                </div>
+              </div>
+            </div>
+        )}
+
+        {/* Undo Request Modal */}
+        {pendingUndoRequest && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+              <div
+                  className="bg-white dark:bg-[#0F2538] rounded-xl shadow-2xl p-6 max-w-md w-full mx-4 border-2 border-[#EF7C00]">
+                <h3 className="text-xl font-bold mb-4 text-[#003D7C] dark:text-[#FFD166]">
+                  Undo Request
+                </h3>
+                <p className="mb-6 text-gray-700 dark:text-gray-300">
+                  Your opponent wants to undo their last move. Do you agree?
+                </p>
+                <div className="flex gap-3 justify-end">
+                  <button
+                      onClick={() => handleRespondUndo(false)}
+                      className="px-4 py-2 rounded-md font-semibold bg-gray-300 dark:bg-gray-700 hover:bg-gray-400 dark:hover:bg-gray-600 transition"
+                  >
+                    Decline
+                  </button>
+                  <button
+                      onClick={() => handleRespondUndo(true)}
+                      className="px-4 py-2 rounded-md font-semibold bg-[#EF7C00] text-white hover:bg-[#D66D00] transition"
+                  >
+                    Accept Undo
+                  </button>
+                </div>
+              </div>
+            </div>
+        )}
+
+        {/* Restart Request Modal */}
+        {pendingRestartRequest && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+              <div
+                  className="bg-white dark:bg-[#0F2538] rounded-xl shadow-2xl p-6 max-w-md w-full mx-4 border-2 border-[#EF7C00]">
+                <h3 className="text-xl font-bold mb-4 text-[#003D7C] dark:text-[#FFD166]">
+                  Restart Request
+                </h3>
+                <p className="mb-6 text-gray-700 dark:text-gray-300">
+                  Your opponent wants to restart the game. Do you agree?
+                </p>
+                <div className="flex gap-3 justify-end">
+                  <button
+                      onClick={() => handleRespondRestart(false)}
+                      className="px-4 py-2 rounded-md font-semibold bg-gray-300 dark:bg-gray-700 hover:bg-gray-400 dark:hover:bg-gray-600 transition"
+                  >
+                    Decline
+                  </button>
+                  <button
+                      onClick={() => handleRespondRestart(true)}
+                      className="px-4 py-2 rounded-md font-semibold bg-[#EF7C00] text-white hover:bg-[#D66D00] transition"
+                  >
+                    Accept Restart
                   </button>
                 </div>
               </div>
