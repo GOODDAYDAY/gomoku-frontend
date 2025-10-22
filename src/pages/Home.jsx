@@ -4,7 +4,7 @@ import Navbar from "../components/Navbar";
 import BackgroundAnimation from "../components/BackgroundAnimation";
 import {Link, useNavigate} from "react-router-dom";
 import {toast} from "react-toastify";
-import {lobbyApi, matchApi, playerApi} from "../api";
+import {lobbyApi, matchApi, playerApi, communicationApi} from "../api";
 import {getAuthData, isAuthenticated} from "../utils/auth";
 
 export default function Home() {
@@ -16,6 +16,8 @@ export default function Home() {
   const [matchingMode, setMatchingMode] = useState(null); // "casual" or "ranked"
   const matchPollIntervalRef = useRef(null);
   const joinPollIntervalRef = useRef(null);
+  const [onlineCount, setOnlineCount] = useState(null);
+  const onlinePollRef = useRef(null);
 
   // Cleanup polling intervals on unmount
   useEffect(() => {
@@ -25,6 +27,9 @@ export default function Home() {
       }
       if (joinPollIntervalRef.current) {
         clearInterval(joinPollIntervalRef.current);
+      }
+      if (onlinePollRef.current) {
+        clearInterval(onlinePollRef.current);
       }
     };
   }, []);
@@ -88,6 +93,32 @@ export default function Home() {
     };
 
     checkPlayerStatus();
+  }, []);
+
+  // Live online users counter (polls backend every 10s)
+  useEffect(() => {
+    let cancelled = false;
+    const fetchCount = async () => {
+      try {
+        const result = await communicationApi.fetchOnlineCount();
+        // result can be either number or {count}; normalize to number
+        const value = typeof result === "number" ? result : (result?.count ?? null);
+        if (!cancelled) setOnlineCount(value);
+      } catch (e) {
+        if (!cancelled) setOnlineCount(null);
+        // Silent fail; not critical to UX
+      }
+    };
+    // initial fetch quickly, then poll
+    fetchCount();
+    onlinePollRef.current = setInterval(fetchCount, 10000);
+    return () => {
+      cancelled = true;
+      if (onlinePollRef.current) {
+        clearInterval(onlinePollRef.current);
+        onlinePollRef.current = null;
+      }
+    };
   }, []);
 
   const resolvePlayerId = () => {
@@ -354,6 +385,16 @@ export default function Home() {
         <p className="text-base sm:text-lg md:text-xl font-light relative z-10 mb-4 sm:mb-5 px-3">
           Challenge opponents and rise to the top!
         </p>
+        {/* Live online users indicator */}
+        <div className="relative z-10 flex justify-center">
+          <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-sm sm:text-base">
+            <span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse" />
+            <span className="opacity-90">Players online:</span>
+            <span className="font-semibold text-white">
+              {onlineCount === null || onlineCount === undefined ? "—" : onlineCount}
+            </span>
+          </div>
+        </div>
       </section>
 
       {/* Main Content */}
