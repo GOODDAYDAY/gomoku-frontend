@@ -159,31 +159,45 @@ export default function Profile() {
       setLoadingProfile(true);
       setProfileError("");
       try {
+        // Only fetch ranking profile if viewing own profile
         const [userData, rankingProfile] = await Promise.all([
           userApi.fetchPublicProfile(targetUserId).catch((err) => {
             throw err;
           }),
-          rankingApi.getRankingProfile().catch((err) => {
-            if (err?.status === 404) {
-              return null;
-            }
-            console.warn("Failed to load ranking profile:", err);
-            return null;
-          }),
+          isOwnProfile
+              ? rankingApi.getRankingProfile().catch((err) => {
+                if (err?.status === 404) {
+                  return null;
+                }
+                console.warn("Failed to load ranking profile:", err);
+                return null;
+              })
+              : Promise.resolve(null), // Don't fetch ranking for other users
         ]);
 
         if (cancelled) {
           return;
         }
 
+        console.log("[Profile] Received userData from API:", userData);
+
         if (userData) {
           if (userData.valid === false) {
             throw new Error("Session expired. Please sign in again.");
           }
+          // Backend returns 'id' field, but we use 'userId' internally
+          const userIdValue = userData.userId || userData.id;
           const profileNickname = userData.nickname || "";
+
+          console.log("[Profile] Extracted values:");
+          console.log("  - userIdValue:", userIdValue);
+          console.log("  - profileNickname:", profileNickname);
+          console.log("  - email:", userData.email);
+          console.log("  - country:", userData.country);
+
           setNickname(profileNickname);
           setEmail(userData.email || "");
-          setUserId(userData.userId ? String(userData.userId) : "");
+          setUserId(userIdValue ? String(userIdValue) : "");
           const seedSource = userData.nickname || userData.email;
           if (seedSource) {
             setAvatarSeed(seedSource);
@@ -194,6 +208,10 @@ export default function Profile() {
               setCountry(countryOption);
             }
           }
+
+          console.log("[Profile] State set. nickname:", profileNickname, "email:", userData.email, "userId:", userIdValue);
+        } else {
+          console.log("[Profile] userData is null/undefined");
         }
 
         // Map ranking profile data to stats
@@ -219,7 +237,7 @@ export default function Profile() {
     return () => {
       cancelled = true;
     };
-  }, [options, authVersion, targetUserId]);
+  }, [options, authVersion, targetUserId, isOwnProfile]);
 
   const regenerateAvatar = () => {
     const newSeed = Math.random().toString(36).substring(7);
@@ -272,7 +290,7 @@ export default function Profile() {
 
       <div className="relative z-10 flex flex-col items-center px-4 py-10">
         <h1 className="text-4xl sm:text-5xl font-extrabold text-center mb-8 bg-gradient-to-r from-[#003D7C] to-[#EF7C00] bg-clip-text text-transparent">
-          My Profile
+          Profile
         </h1>
 
         {profileError && (
