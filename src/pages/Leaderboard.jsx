@@ -4,6 +4,7 @@ import { Trophy, Medal, Star } from "lucide-react";
 import SectionCard from "../components/SectionCard";
 import BackgroundAnimation from "../components/BackgroundAnimation";
 import { fetchLeaderboard, fetchUserRank } from "../api/leaderboard";
+import { rankingApi, userApi } from "../api";
 import { addAuthChangeListener } from "../utils/authState";
 
 const readAuthStatus = () => {
@@ -18,15 +19,17 @@ const readAuthStatus = () => {
 };
 
 export default function Leaderboard() {
-  const [category, setCategory] = useState("Season");
+  const [category, setCategory] = useState("Daily");
   const [animatePodium, setAnimatePodium] = useState(false);
   const [showConfetti, setShowConfetti] = useState(false);
   const [podiumPlayers, setPodiumPlayers] = useState([]);
   const [leaderboardRows, setLeaderboardRows] = useState([]);
   const [userRank, setUserRank] = useState(null);
+  const [currentUserId, setCurrentUserId] = useState(null);
+  const [userProfiles, setUserProfiles] = useState({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const categories = ["Daily", "Monthly", "Season"];
+  const categories = ["Daily", "Weekly", "Monthly"];
   const [hasAuth, setHasAuth] = useState(() => readAuthStatus());
   const podiumFirst = podiumPlayers[0] || null;
   const podiumSecond = podiumPlayers[1] || null;
@@ -55,6 +58,44 @@ export default function Leaderboard() {
   }, []);
 
   useEffect(() => {
+    // Get current user ID
+    const userId = typeof window !== "undefined" && window?.localStorage
+      ? localStorage.getItem("userId")
+      : null;
+    setCurrentUserId(userId);
+  }, []);
+
+  const loadUserProfiles = async (userIds) => {
+    try {
+      const profiles = await Promise.all(
+        userIds.map(async (userId) => {
+          try {
+            const profile = await userApi.fetchPublicProfile(userId);
+            return { userId, profile };
+          } catch (error) {
+            console.warn(`Failed to load profile for user ${userId}:`, error);
+            return { userId, profile: null };
+          }
+        })
+      );
+
+      const profilesMap = {};
+      profiles.forEach(({ userId, profile }) => {
+        if (profile) {
+          profilesMap[userId] = {
+            nickname: profile.nickname || `Player ${userId}`,
+            avatarUrl: profile.avatarUrl || null,
+          };
+        }
+      });
+
+      setUserProfiles(profilesMap);
+    } catch (error) {
+      console.error("Failed to load user profiles:", error);
+    }
+  };
+
+  useEffect(() => {
     if (!hasAuth) {
       setLoading(false);
       setLeaderboardRows([]);
@@ -69,28 +110,44 @@ export default function Leaderboard() {
       setLoading(true);
       setError("");
       try {
-        const [leaderboardData, userData] = await Promise.all([
-          fetchLeaderboard(category).catch((err) => {
-            throw err;
-          }),
-          fetchUserRank(category).catch((err) => {
-            if (err?.status === 404) {
-              return null;
-            }
-            throw err;
-          }),
-        ]);
+        // Use new ranking API to get all three leaderboards at once
+        const leaderboardsData = await rankingApi.getTopLeaderboards().catch((err) => {
+          throw err;
+        });
 
         if (cancelled) {
           return;
         }
 
-        const normalizedEntries = normalizeLeaderboardEntries(leaderboardData).slice(0, 50);
+        // Extract the current category's leaderboard data
+        const currentLeaderboard = category === "Daily"
+          ? leaderboardsData?.daily
+          : category === "Weekly"
+          ? leaderboardsData?.weekly
+          : leaderboardsData?.monthly;
+
+        if (!currentLeaderboard) {
+          throw new Error("No leaderboard data available");
+        }
+
+        // Extract top list and user rank
+        const normalizedEntries = normalizeNewLeaderboardEntries(currentLeaderboard.topList || []);
         setLeaderboardRows(normalizedEntries);
         setPodiumPlayers(normalizedEntries.slice(0, 3));
 
-        const normalizedUser = normalizeUserRank(userData, normalizedEntries.length, leaderboardData);
+        // Extract user rank from the leaderboard response
+        const meData = currentLeaderboard.me;
+        const normalizedUser = normalizeNewUserRank(meData, currentLeaderboard.totalPlayers);
         setUserRank(normalizedUser);
+
+        // Load user profiles for leaderboard entries
+        const userIds = normalizedEntries
+          .map(entry => entry.userId)
+          .filter(id => id != null && id !== "");
+
+        if (userIds.length > 0) {
+          loadUserProfiles(userIds);
+        }
       } catch (err) {
         if (!cancelled) {
           setError(err?.message || "Failed to load leaderboard.");
@@ -170,6 +227,7 @@ export default function Leaderboard() {
             <PodiumPlayer
               position={2}
               player={podiumSecond}
+              userProfile={podiumSecond ? userProfiles[podiumSecond.userId] : null}
               height="h-28 sm:h-40 md:h-44"
               color="from-[#003D7C] to-[#1E6091]"
             />
@@ -178,6 +236,7 @@ export default function Leaderboard() {
             <PodiumPlayer
               position={1}
               player={podiumFirst}
+              userProfile={podiumFirst ? userProfiles[podiumFirst.userId] : null}
               height="h-32 sm:h-48 md:h-56"
               color="from-[#EF7C00] to-[#FFD166]"
               glow
@@ -187,6 +246,7 @@ export default function Leaderboard() {
             <PodiumPlayer
               position={3}
               player={podiumThird}
+              userProfile={podiumThird ? userProfiles[podiumThird.userId] : null}
               height="h-24 sm:h-36 md:h-40"
               color="from-[#6A040F] to-[#E85D04]"
             />
@@ -196,12 +256,12 @@ export default function Leaderboard() {
 
       {/* 🧍 Player Rank Bar (between podium and table) */}
       <footer className="w-full max-w-5xl bg-gradient-to-r from-[#003D7C] to-[#002B5C] dark:from-[#0F2538] dark:to-[#0C1B2C] text-white px-6 py-3 flex flex-col sm:flex-row items-center justify-between shadow-lg rounded-xl my-6">
-        {userRank ? (
+        {userRank && userRank.rank != null && userRank.rank > 0 ? (
           <>
             <div className="flex items-center gap-2 text-sm sm:text-base">
               <span className="font-semibold text-[#FFD166]">Your Rank:</span>
               <span className="font-bold text-white">
-                {userRank.rank > 0 ? `#${userRank.rank}` : "Unranked"}
+                #{userRank.rank}
               </span>
               {userRank.totalPlayers ? (
                 <span className="text-gray-200 text-sm">
@@ -215,11 +275,6 @@ export default function Leaderboard() {
               <span className="font-bold text-white">
                 {userRank.score != null ? userRank.score : "—"}
               </span>
-              {userRank.nickname ? (
-                <span className="ml-4 text-sm text-gray-300">
-                  Player: {userRank.nickname}
-                </span>
-              ) : null}
             </div>
           </>
         ) : (
@@ -256,33 +311,84 @@ export default function Leaderboard() {
               <tbody>
                 {leaderboardRows.map((row, index) => {
                   const rank = row.rank ?? index + 1;
-                  const name = row.name || `Player ${rank}`;
+                  const profile = userProfiles[row.userId];
+                  const name = profile?.nickname || `Player ${row.userId || rank}`;
+                  const avatarUrl = profile?.avatarUrl;
+                  const isCurrentUser = currentUserId && String(row.userId) === String(currentUserId);
+
                   return (
                     <tr
                       key={row.userId ?? row.id ?? rank}
                       className={`transition-colors ${
-                        rank % 2 === 0
+                        isCurrentUser
+                          ? "bg-[#FFD166]/20 dark:bg-[#EF7C00]/20 border-l-4 border-[#EF7C00]"
+                          : rank % 2 === 0
                           ? "bg-gray-50 dark:bg-[#102238]"
                           : "bg-white dark:bg-[#0C1B2C]"
                       } hover:bg-[#EF7C00]/10`}
                     >
                       <td className="py-3 px-4 font-semibold flex items-center gap-2">
                         {rank <= 3 ? <RankBadge rank={rank} /> : <span>{rank}</span>}
+                        {isCurrentUser && <span className="text-xs text-[#EF7C00] font-bold">(You)</span>}
                       </td>
                       <td className="py-3 px-4">
-                        <Link
-                          to="/profile"
-                          className="text-[#003D7C] dark:text-[#FFD166] hover:underline font-medium"
-                        >
-                          {name}
-                        </Link>
+                        <div className="flex items-center gap-2">
+                          {avatarUrl && (
+                            <img
+                              src={avatarUrl}
+                              alt={name}
+                              className="w-8 h-8 rounded-full border border-gray-300 dark:border-gray-600"
+                              onError={(e) => { e.target.style.display = 'none'; }}
+                            />
+                          )}
+                          <Link
+                            to="/profile"
+                            className={`${
+                              isCurrentUser
+                                ? "text-[#EF7C00] dark:text-[#FFD166] font-bold"
+                                : "text-[#003D7C] dark:text-[#FFD166]"
+                            } hover:underline font-medium`}
+                          >
+                            {name}
+                          </Link>
+                        </div>
                       </td>
-                      <td className="py-3 px-4 text-[#EF7C00] font-semibold">
+                      <td className={`py-3 px-4 font-semibold ${
+                        isCurrentUser ? "text-[#EF7C00] font-extrabold" : "text-[#EF7C00]"
+                      }`}>
                         {row.score != null ? row.score : "—"}
                       </td>
                     </tr>
                   );
                 })}
+
+                {/* Show user rank outside top 50 */}
+                {userRank && userRank.rank > 50 && (
+                  <>
+                    <tr className="bg-gray-200 dark:bg-gray-700">
+                      <td colSpan="3" className="py-2 text-center text-xs text-gray-500">
+                        ...
+                      </td>
+                    </tr>
+                    <tr className="bg-[#FFD166]/30 dark:bg-[#EF7C00]/30 border-l-4 border-[#EF7C00]">
+                      <td className="py-3 px-4 font-semibold flex items-center gap-2">
+                        <span>{userRank.rank}</span>
+                        <span className="text-xs text-[#EF7C00] font-bold">(You)</span>
+                      </td>
+                      <td className="py-3 px-4">
+                        <Link
+                          to="/profile"
+                          className="text-[#EF7C00] dark:text-[#FFD166] hover:underline font-bold"
+                        >
+                          Player {currentUserId}
+                        </Link>
+                      </td>
+                      <td className="py-3 px-4 text-[#EF7C00] font-extrabold">
+                        {userRank.score != null ? userRank.score : "—"}
+                      </td>
+                    </tr>
+                  </>
+                )}
               </tbody>
             </table>
           </div>
@@ -292,6 +398,41 @@ export default function Leaderboard() {
       </div>
     </div>
   );
+}
+
+function normalizeNewLeaderboardEntries(entries) {
+  if (!Array.isArray(entries)) {
+    return [];
+  }
+
+  return entries.map((item, idx) => {
+    const rank = item?.rank ?? idx + 1;
+    const score = item?.score ?? 0;
+    const userId = item?.userId ?? null;
+    const name = `Player ${userId || rank}`;
+
+    return {
+      id: userId,
+      userId,
+      rank,
+      score,
+      name,
+      raw: item,
+    };
+  });
+}
+
+function normalizeNewUserRank(meData, totalPlayers) {
+  if (!meData) {
+    return null;
+  }
+
+  return {
+    rank: meData?.rank ?? 0,
+    score: meData?.score ?? 0,
+    nickname: null,
+    totalPlayers: totalPlayers ?? null,
+  };
 }
 
 function normalizeLeaderboardEntries(raw) {
@@ -424,7 +565,7 @@ function EmptyState({ message }) {
 }
 
 /* 🥇 Podium Component */
-function PodiumPlayer({ position, player, height, color, glow = false }) {
+function PodiumPlayer({ position, player, userProfile, height, color, glow = false }) {
   const medal =
     position === 1 ? (
       <Trophy className="text-[#FFD700]" size={26} />
@@ -434,8 +575,9 @@ function PodiumPlayer({ position, player, height, color, glow = false }) {
       <Star className="text-[#CD7F32]" size={20} />
     );
 
-  const displayName = player?.name ?? "—";
+  const displayName = userProfile?.nickname || player?.name || `Player ${player?.userId || position}`;
   const displayScore = player?.score == null ? "—" : player.score;
+  const avatarUrl = userProfile?.avatarUrl;
   const shouldGlow = glow && !!player;
 
   return (
@@ -449,11 +591,23 @@ function PodiumPlayer({ position, player, height, color, glow = false }) {
         <div className="absolute -top-6 sm:-top-8 w-16 sm:w-24 h-16 sm:h-24 bg-[#FFD700] opacity-20 rounded-full blur-2xl animate-pulse"></div>
       )}
 
+      {/* Avatar above podium */}
+      {avatarUrl && (
+        <div className="mb-2">
+          <img
+            src={avatarUrl}
+            alt={displayName}
+            className="w-12 h-12 sm:w-16 sm:h-16 rounded-full border-4 border-white dark:border-gray-700 shadow-lg"
+            onError={(e) => { e.target.style.display = 'none'; }}
+          />
+        </div>
+      )}
+
       {/* Podium block */}
       <div
         className={`w-full ${height} rounded-t-xl bg-gradient-to-t ${color} flex flex-col justify-end items-center p-2 sm:p-3 shadow-lg`}
       >
-        <div className="text-sm sm:text-base md:text-lg font-bold text-white drop-shadow truncate w-full">
+        <div className="text-sm sm:text-base md:text-lg font-bold text-white drop-shadow truncate w-full text-center">
           {displayName}
         </div>
         <div className="text-xs text-white/90">Score: {displayScore}</div>

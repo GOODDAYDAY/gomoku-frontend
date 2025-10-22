@@ -22,7 +22,7 @@ import {
   RefreshCcw,
   PlayCircle,
 } from "lucide-react";
-import { lobbyApi, gameApi, userApi } from "../api";
+import { lobbyApi, gameApi, userApi, rankingApi } from "../api";
 import { getAuthData, isAuthenticated } from "../utils/auth";
 import {
   BOARD_DEFAULT_SIZE,
@@ -676,6 +676,75 @@ export default function GameRoom() {
     outcomeAudio.volume = playerWon ? 0.7 : 0.55;
     outcomeAudio.play().catch(() => {});
   }, [winnerCode, playerColor, sound, isMuted]);
+
+  // Settle match when game finishes - only winner calls the API
+  const settledMatchRef = useRef(null);
+  const settlingRef = useRef(false);
+
+  useEffect(() => {
+    if (winnerCode == null || winnerCode < 0 || gameStatus !== "FINISHED") {
+      return;
+    }
+
+    // Avoid settling the same match twice
+    if (settledMatchRef.current === roomId) {
+      return;
+    }
+
+    // Prevent concurrent settlement calls
+    if (settlingRef.current) {
+      return;
+    }
+
+    const blackPlayerId = gameState?.blackPlayerId;
+    const whitePlayerId = gameState?.whitePlayerId;
+
+    if (!roomId || !blackPlayerId || !whitePlayerId || !playerId) {
+      return;
+    }
+
+    // Determine if current player should settle the match
+    // Only the winner calls settle API (or black player in case of draw)
+    const shouldSettle =
+      winnerCode === 0
+        ? String(playerId) === String(blackPlayerId) // Draw: black player settles
+        : (winnerCode === 1 && String(playerId) === String(blackPlayerId)) || // Black wins
+          (winnerCode === 2 && String(playerId) === String(whitePlayerId));  // White wins
+
+    if (!shouldSettle) {
+      console.log("Not the winner, skipping settlement call");
+      return;
+    }
+
+    const settleMatch = async () => {
+      // Mark as settling BEFORE making the API call
+      settlingRef.current = true;
+      settledMatchRef.current = roomId;
+
+      try {
+        // Determine winner and loser based on winnerCode
+        // winnerCode: 0 = draw, 1 = black wins, 2 = white wins
+        const settlementData = {
+          matchId: roomId,
+          winnerId: winnerCode === 0 ? null : winnerCode === 1 ? blackPlayerId : whitePlayerId,
+          loserId: winnerCode === 0 ? null : winnerCode === 1 ? whitePlayerId : blackPlayerId,
+          modeType: locationState.modeType || "CASUAL", // Get mode from location state, default to CASUAL
+        };
+
+        await rankingApi.settleMatch(settlementData);
+        console.log("Match settled successfully by winner:", settlementData);
+      } catch (error) {
+        console.error("Failed to settle match:", error);
+        // Reset on error to allow retry
+        settledMatchRef.current = null;
+        // Don't show error to user as this is a background operation
+      } finally {
+        settlingRef.current = false;
+      }
+    };
+
+    settleMatch();
+  }, [winnerCode, gameStatus, roomId, gameState, locationState.modeType, playerId, playerColor]);
 
   const handleToggleReady = async () => {
     if (!roomId || !playerId) return;

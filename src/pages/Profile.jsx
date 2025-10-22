@@ -5,7 +5,7 @@ import Select from "react-select";
 import countryList from "react-select-country-list";
 import BackgroundAnimation from "../components/BackgroundAnimation";
 import { fetchUserRank } from "../api/leaderboard";
-import { userApi } from "../api";
+import { userApi, rankingApi } from "../api";
 import { addAuthChangeListener } from "../utils/authState";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
@@ -27,6 +27,89 @@ function findCountryOption(options, value) {
     options.find((opt) => opt?.label?.toLowerCase() === lower) ||
     null
   );
+}
+
+function mapRankingProfile(rankingProfile) {
+  if (!rankingProfile) {
+    return createEmptyStats();
+  }
+
+  // Extract data from ranking profile response
+  const level = rankingProfile?.level ?? null;
+  const exp = rankingProfile?.exp ?? 0;
+  const totalExp = rankingProfile?.exp ?? 0;
+  const nextLevelExpRequired = rankingProfile?.nextLevelExpRequired ?? null;
+  const expToNext = rankingProfile?.expToNext ?? 0;
+  const progressPercent = rankingProfile?.progressPercent ?? 0;
+
+  // Extract scores from different leaderboards
+  const scores = rankingProfile?.scores || {};
+  const totalScore = scores.total ?? 0;
+
+  // Extract ranks from different leaderboards
+  const ranks = rankingProfile?.ranks || {};
+  const totalRank = ranks.TOTAL?.rank ?? null;
+
+  // Game stats
+  const totalGames = rankingProfile?.totalGames ?? 0;
+  const winRateStr = rankingProfile?.winRate ?? "0%";
+  const winRateNum = parseFloat(winRateStr.replace('%', '')) || 0;
+  const wins = Math.round((winRateNum / 100) * totalGames);
+
+  // Calculate XP percentage for progress bar
+  const xpPercent = nextLevelExpRequired > 0
+    ? ((exp / nextLevelExpRequired) * 100)
+    : progressPercent;
+
+  // Map all leaderboard ranks for display
+  const mappedRanks = {};
+  if (ranks.DAILY) {
+    mappedRanks.daily = {
+      rank: ranks.DAILY.rank,
+      score: ranks.DAILY.score ?? scores.daily ?? 0,
+      totalPlayers: ranks.DAILY.totalPlayers ?? 0,
+    };
+  }
+  if (ranks.WEEKLY) {
+    mappedRanks.weekly = {
+      rank: ranks.WEEKLY.rank,
+      score: ranks.WEEKLY.score ?? scores.weekly ?? 0,
+      totalPlayers: ranks.WEEKLY.totalPlayers ?? 0,
+    };
+  }
+  if (ranks.MONTHLY) {
+    mappedRanks.monthly = {
+      rank: ranks.MONTHLY.rank,
+      score: ranks.MONTHLY.score ?? scores.monthly ?? 0,
+      totalPlayers: ranks.MONTHLY.totalPlayers ?? 0,
+    };
+  }
+  if (ranks.SEASONAL) {
+    mappedRanks.seasonal = {
+      rank: ranks.SEASONAL.rank,
+      score: ranks.SEASONAL.score ?? scores.seasonal ?? 0,
+      totalPlayers: ranks.SEASONAL.totalPlayers ?? 0,
+    };
+  }
+  if (ranks.TOTAL) {
+    mappedRanks.total = {
+      rank: ranks.TOTAL.rank,
+      score: ranks.TOTAL.score ?? scores.total ?? 0,
+      totalPlayers: ranks.TOTAL.totalPlayers ?? 0,
+    };
+  }
+
+  return {
+    level,
+    totalExp,
+    xpPercent,
+    score: totalScore,
+    gamesPlayed: totalGames,
+    wins,
+    winRate: winRateNum,
+    rank: totalRank,
+    ranks: mappedRanks,
+  };
 }
 
 export default function Profile() {
@@ -83,15 +166,16 @@ export default function Profile() {
       setLoadingProfile(true);
       setProfileError("");
       try {
-        const [userData, rankData] = await Promise.all([
+        const [userData, rankingProfile] = await Promise.all([
           userApi.verifyToken().catch((err) => {
             throw err;
           }),
-          fetchUserRank("Season").catch((err) => {
+          rankingApi.getRankingProfile().catch((err) => {
             if (err?.status === 404) {
               return null;
             }
-            throw err;
+            console.warn("Failed to load ranking profile:", err);
+            return null;
           }),
         ]);
 
@@ -119,7 +203,8 @@ export default function Profile() {
           }
         }
 
-        const mappedStats = mapUserStats(rankData);
+        // Map ranking profile data to stats
+        const mappedStats = mapRankingProfile(rankingProfile);
         setStats(mappedStats);
       } catch (err) {
         if (!cancelled) {
@@ -265,6 +350,44 @@ export default function Profile() {
           <Stat label="Win Rate" value={winRateDisplay} color="from-[#EF476F] to-[#FF9B1A]" />
         </div>
       </SectionCard>
+
+      {/* Leaderboard Rankings Section */}
+      {!loadingProfile && !profileError && stats.ranks && (
+        <SectionCard
+          title="Leaderboard Rankings"
+          className="w-full max-w-3xl mb-8 bg-white dark:bg-[#0F2538] shadow-lg rounded-xl p-6"
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {stats.ranks.daily && (
+              <RankCard
+                title="Daily"
+                rank={stats.ranks.daily.rank}
+                score={stats.ranks.daily.score}
+                totalPlayers={stats.ranks.daily.totalPlayers}
+                color="from-[#EF7C00] to-[#FFD166]"
+              />
+            )}
+            {stats.ranks.weekly && (
+              <RankCard
+                title="Weekly"
+                rank={stats.ranks.weekly.rank}
+                score={stats.ranks.weekly.score}
+                totalPlayers={stats.ranks.weekly.totalPlayers}
+                color="from-[#003D7C] to-[#3A86FF]"
+              />
+            )}
+            {stats.ranks.monthly && (
+              <RankCard
+                title="Monthly"
+                rank={stats.ranks.monthly.rank}
+                score={stats.ranks.monthly.score}
+                totalPlayers={stats.ranks.monthly.totalPlayers}
+                color="from-[#1B998B] to-[#38B000]"
+              />
+            )}
+          </div>
+        </SectionCard>
+      )}
 
       {/* Account Section */}
       <SectionCard
@@ -436,6 +559,34 @@ function Stat({ label, value, color }) {
     >
       <div className="text-2xl font-extrabold drop-shadow-sm">{value}</div>
       <div className="text-xs mt-1 font-medium">{label}</div>
+    </div>
+  );
+}
+
+/* RankCard - Display leaderboard ranking */
+function RankCard({ title, rank, score, totalPlayers, color }) {
+  const rankDisplay = rank != null && rank > 0 ? `#${rank}` : "Unranked";
+  const scoreDisplay = score != null ? score : 0;
+  const playersDisplay = totalPlayers != null && totalPlayers > 0 ? `/ ${totalPlayers}` : "";
+
+  return (
+    <div
+      className={`p-4 rounded-lg shadow-md border-2 border-gray-200 dark:border-gray-700 bg-gradient-to-br ${color} bg-opacity-20 hover:shadow-lg transition-all`}
+    >
+      <div className="text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">{title}</div>
+      <div className="flex items-baseline gap-2">
+        <div className="text-2xl font-extrabold text-[#EF7C00] dark:text-[#FFD166]">
+          {rankDisplay}
+        </div>
+        {playersDisplay && (
+          <div className="text-xs text-gray-600 dark:text-gray-400">
+            {playersDisplay}
+          </div>
+        )}
+      </div>
+      <div className="mt-2 text-xs text-gray-600 dark:text-gray-400">
+        Score: <span className="font-semibold text-gray-800 dark:text-gray-200">{scoreDisplay}</span>
+      </div>
     </div>
   );
 }
