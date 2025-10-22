@@ -1,36 +1,26 @@
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { toast } from "react-toastify";
+import React, {useCallback, useEffect, useMemo, useRef, useState,} from "react";
+import {useLocation, useNavigate, useParams} from "react-router-dom";
+import {toast} from "react-toastify";
 import SectionCard from "../components/SectionCard";
-import { useSettings } from "../context/SettingsContext";
+import {useSettings} from "../context/SettingsContext";
 import BackgroundAnimation from "../components/BackgroundAnimation";
 import {
-  Volume2,
-  VolumeX,
+  Handshake,
+  LogOut,
   Mic,
   MicOff,
-  LogOut,
-  Handshake,
-  ShieldOff,
-  RotateCcw,
-  RefreshCcw,
   PlayCircle,
+  RefreshCcw,
+  RotateCcw,
+  ShieldOff,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
-import { lobbyApi, gameApi, userApi, rankingApi } from "../api";
-import { getAuthData, isAuthenticated } from "../utils/auth";
-import {
-  BOARD_DEFAULT_SIZE,
-  mapBoardSnapshot,
-  findWinningSequence,
-} from "../utils/board";
+import {gameApi, lobbyApi, rankingApi, userApi} from "../api";
+import {getAuthData, isAuthenticated} from "../utils/auth";
+import {BOARD_DEFAULT_SIZE, findWinningSequence, mapBoardSnapshot,} from "../utils/board";
 import createCommunicationChannel from "../utils/communicationChannel";
-import { API_BASE_URL } from "../api/client";
+import {API_BASE_URL} from "../api/client";
 
 const POLL_INTERVAL_MS = 500;
 
@@ -728,7 +718,7 @@ export default function GameRoom() {
           matchId: roomId,
           winnerId: winnerCode === 0 ? null : winnerCode === 1 ? blackPlayerId : whitePlayerId,
           loserId: winnerCode === 0 ? null : winnerCode === 1 ? whitePlayerId : blackPlayerId,
-          modeType: locationState.modeType || "CASUAL", // Get mode from location state, default to CASUAL
+          modeType: gameState.modeType || "CASUAL", // Get mode from game state, default to CASUAL
         };
 
         await rankingApi.settleMatch(settlementData);
@@ -744,7 +734,7 @@ export default function GameRoom() {
     };
 
     settleMatch();
-  }, [winnerCode, gameStatus, roomId, gameState, locationState.modeType, playerId, playerColor]);
+  }, [winnerCode, gameStatus, roomId, gameState, gameState?.modeType, playerId, playerColor]);
 
   const handleToggleReady = async () => {
     if (!roomId || !playerId) return;
