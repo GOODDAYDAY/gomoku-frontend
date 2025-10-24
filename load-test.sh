@@ -1,0 +1,1 @@
+loadtest https://test-gomoku.goodyhao.me/ -n 1000 -c 10 -t 10m
