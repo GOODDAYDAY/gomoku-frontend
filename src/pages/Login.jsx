@@ -1,24 +1,39 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import BackgroundAnimation from "../components/BackgroundAnimation";
+import { toast } from "react-toastify";
+import { login as loginUser } from "../utils/auth";
 
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const navigate = useNavigate();
 
-  const handleLogin = (e) => {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleLogin = async (e) => {
     e.preventDefault();
-    localStorage.setItem("loggedIn", "1");
-    alert("✅ Login successful!");
-    navigate("/");
+    setError("");
+    setLoading(true);
+    try {
+      const data = await loginUser({ username: email, password });
+      toast.success(`Welcome back, ${data?.nickname || "Player"}!`);
+      navigate("/");
+    } catch (err) {
+      const errorMsg = err.errorMsg || err.message || "Login failed";
+      setError(errorMsg);
+      toast.error(errorMsg);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <div className="relative min-h-screen flex flex-col items-center justify-center overflow-hidden bg-[#F1F1F1] dark:bg-[#0D1B2A] text-[#2F2F2F] dark:text-gray-100">
       <BackgroundAnimation stoneCount={24} intensity={10} />
 
-      {/* 🟦 Header */}
+      {/* Header */}
       <div className="relative z-10 text-center mb-8">
         <h1 className="text-5xl sm:text-6xl font-extrabold tracking-wide mb-2">
           <span className="text-[#EF7C00]">G</span>
@@ -29,13 +44,18 @@ export default function Login() {
         </p>
       </div>
 
-      {/* 🔐 Login Card */}
+      {/* Login Card */}
       <div className="relative z-10 bg-white dark:bg-[#0F2538] rounded-2xl shadow-2xl p-8 w-full max-w-md border border-[#EF7C00]/30 backdrop-blur-md">
         <h2 className="text-2xl font-bold text-center mb-6 bg-gradient-to-r from-[#003D7C] to-[#EF7C00] bg-clip-text text-transparent">
           Sign In
         </h2>
 
         <form onSubmit={handleLogin} className="flex flex-col gap-5">
+          {error && (
+            <div className="text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 px-3 py-2 rounded">
+              {error}
+            </div>
+          )}
           {/* Email */}
           <div>
             <label className="text-sm font-medium mb-1 block text-gray-600 dark:text-gray-300">
@@ -70,7 +90,7 @@ export default function Login() {
           <div className="flex justify-end">
             <button
               type="button"
-              onClick={() => alert("Password reset feature coming soon!")}
+              onClick={() => navigate("/reset-password")}
               className="text-xs text-[#003D7C] dark:text-[#FFD166] hover:text-[#EF7C00] transition"
             >
               Forgot Password?
@@ -80,15 +100,16 @@ export default function Login() {
           {/* Sign In Button */}
           <button
             type="submit"
-            className="w-full bg-gradient-to-r from-[#003D7C] to-[#EF7C00] hover:from-[#EF7C00] hover:to-[#FFD166] text-white font-semibold py-2 rounded-md shadow-md hover:shadow-lg transition-all duration-300"
+            disabled={loading}
+            className="w-full bg-gradient-to-r from-[#003D7C] to-[#EF7C00] hover:from-[#EF7C00] hover:to-[#FFD166] text-white font-semibold py-2 rounded-md shadow-md hover:shadow-lg transition-all duration-300 disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            Sign In
+            {loading ? "Signing in..." : "Sign In"}
           </button>
         </form>
 
         {/* Sign Up Link */}
         <p className="text-sm text-center mt-6 text-gray-600 dark:text-gray-400">
-          Don’t have an account?{" "}
+          Don't have an account?{" "}
           <span
             onClick={() => navigate("/signup")}
             className="text-[#EF7C00] hover:text-[#FFD166] cursor-pointer font-semibold transition"

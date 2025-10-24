@@ -45,6 +45,21 @@ You can learn more in the [Create React App documentation](https://facebook.gith
 
 To learn React, check out the [React documentation](https://reactjs.org/).
 
+### `npm run sca`
+
+Runs a software composition analysis scan with [audit-ci](https://github.com/IBM/audit-ci).\
+Use this before commits or releases to ensure third-party dependencies do not introduce known high or critical vulnerabilities.
+
+### `npm run sast`
+
+Runs a static application security test powered by ESLint and `eslint-plugin-security`.\
+This focuses on security-sensitive patterns across the React codebase; the config lives in `security/.eslintrc.security.json`.
+
+### `npm run dast`
+
+Executes an OWASP ZAP baseline scan (via Docker) against a running instance of the frontend.\
+Start the app locally (for example with `npm start` or serving from `build/`), then run `npm run dast [target-url]` to produce `security/zap-baseline-report.html`.
+
 ### Code Splitting
 
 This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)

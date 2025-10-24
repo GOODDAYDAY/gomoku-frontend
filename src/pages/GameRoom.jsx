@@ -1,68 +1,1085 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, {useCallback, useEffect, useMemo, useRef, useState,} from "react";
+import {useLocation, useNavigate, useParams} from "react-router-dom";
+import {toast} from "react-toastify";
 import SectionCard from "../components/SectionCard";
-import { useSettings } from "../context/SettingsContext";
+import {useSettings} from "../context/SettingsContext";
 import BackgroundAnimation from "../components/BackgroundAnimation";
-import { Volume2, VolumeX, Mic, MicOff, Settings } from "lucide-react";
+import {
+  Handshake,
+  LogOut,
+  Mic,
+  MicOff,
+  PlayCircle,
+  RefreshCcw,
+  RotateCcw,
+  ShieldOff,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
+import {gameApi, lobbyApi, rankingApi, userApi} from "../api";
+import {getAuthData, isAuthenticated} from "../utils/auth";
+import {BOARD_DEFAULT_SIZE, findWinningSequence, mapBoardSnapshot,} from "../utils/board";
+import createCommunicationChannel from "../utils/communicationChannel";
+import {API_BASE_URL} from "../api/client";
+
+const POLL_INTERVAL_MS = 500;
+
+const statusLabel = (status) => {
+  switch (status) {
+    case "WAITING":
+      return "Waiting for players";
+    case "PLAYING":
+      return "Game in progress";
+    case "FINISHED":
+      return "Game finished";
+    default:
+      return status || "Unknown";
+  }
+};
+
+const colorLabel = (color) => {
+  if (color === "black") return "Black";
+  if (color === "white") return "White";
+  return "TBD";
+};
+
+function hexToRgb(hex) {
+  const normalized = hex?.replace("#", "");
+  if (!normalized || normalized.length < 6) return { r: 255, g: 255, b: 255 };
+  const bigint = parseInt(normalized.substring(0, 6), 16);
+  return {
+    r: (bigint >> 16) & 255,
+    g: (bigint >> 8) & 255,
+    b: bigint & 255,
+  };
+}
+
+function isColorDark(hex) {
+  const { r, g, b } = hexToRgb(hex);
+  // Perceived brightness
+  const brightness = (r * 299 + g * 587 + b * 114) / 1000;
+  return brightness < 140;
+}
+
+function stoneSurface(style, baseColor) {
+  if (style === "pattern") {
+    return `radial-gradient(circle at 30% 30%, ${baseColor} 0%, ${baseColor} 55%, rgba(0,0,0,0.45) 100%)`;
+  }
+  return baseColor;
+}
+
+function buildFallbackProfile(id) {
+  const normalized = String(id ?? "").trim();
+  return {
+    userId: normalized,
+    nickname: normalized ? `Player ${normalized}` : "Unknown Player",
+    avatarUrl: null,
+    country: null,
+  };
+}
+
+function normalizePlayerProfile(raw, fallbackId) {
+  if (!raw || typeof raw !== "object") {
+    return buildFallbackProfile(fallbackId);
+  }
+
+  const payload =
+    raw && typeof raw === "object" && !Array.isArray(raw)
+      ? raw.data && typeof raw.data === "object" && !Array.isArray(raw.data)
+        ? raw.data
+        : raw
+      : raw;
+
+  const userId =
+    payload?.userId ??
+    payload?.playerId ??
+    payload?.id ??
+    fallbackId;
+
+  const nickname =
+    payload?.nickname ??
+    payload?.displayName ??
+    payload?.username ??
+    payload?.playerName ??
+    buildFallbackProfile(userId).nickname;
+
+  return {
+    userId: String(userId ?? fallbackId),
+    nickname: nickname || buildFallbackProfile(userId).nickname,
+    avatarUrl:
+      payload?.avatarUrl ??
+      payload?.avatar ??
+      payload?.avatar_url ??
+      null,
+    country: payload?.country ?? payload?.location ?? null,
+  };
+}
+
 
 export default function GameRoom() {
-  const { boardColor, blackStone, whiteStone, sound } = useSettings();
+  const {
+    boardColor,
+    blackStone,
+    whiteStone,
+    stoneStyle,
+    blackEmoji,
+    whiteEmoji,
+    sound,
+  } = useSettings();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const params = useParams();
+  const locationState = useMemo(() => location.state || {}, [location.state]);
 
-  // === Board math: EXACT 15×15 intersections ===
-  const INTERSECTIONS = 15;
+  // Get roomId from URL params (/room/:roomId) or from location state
+  // Use string format to avoid precision loss for large numbers
+  const roomId = useMemo(() => {
+    if (params.roomId) {
+      const id = String(params.roomId).trim();
+      return /^\d+$/.test(id) ? id : null;
+    }
+    if (locationState.roomId) {
+      const id = String(locationState.roomId).trim();
+      return /^\d+$/.test(id) ? id : null;
+    }
+    return null;
+  }, [params.roomId, locationState.roomId]);
+
+  // Get roomCode from location state or URL query params
+  const roomCode = useMemo(() => {
+    if (locationState.roomCode) {
+      return String(locationState.roomCode);
+    }
+    const searchParams = new URLSearchParams(location.search);
+    return searchParams.get("room") || "";
+  }, [locationState.roomCode, location.search]);
+
+  // Get playerId from auth data or location state, use string to avoid precision loss
+  const authData = getAuthData();
+  const derivedPlayerId = locationState.playerId || authData.userId || null;
+  const playerId = derivedPlayerId ? String(derivedPlayerId).trim() : null;
+
+  const [gameState, setGameState] = useState(null);
+  const [lobbyStatus, setLobbyStatus] = useState("waiting");
+  const [knownPlayers, setKnownPlayers] = useState([]);
+  const [playerProfiles, setPlayerProfiles] = useState({});
+  const [loadingGame, setLoadingGame] = useState(true);
+  const [gameError, setGameError] = useState("");
+
+  const [hoverCell, setHoverCell] = useState(null);
+  const [isMuted, setIsMuted] = useState(!sound);
+  const [micOn, setMicOn] = useState(false);
+  const [messages, setMessages] = useState([]);
+  const [input, setInput] = useState("");
+  const [emote, setEmote] = useState(null);
+
+  const [readying, setReadying] = useState(false);
+  const [surrendering, setSurrendering] = useState(false);
+  const [requestingUndo, setRequestingUndo] = useState(false);
+  const [proposingDraw, setProposingDraw] = useState(false);
+  const [restarting, setRestarting] = useState(false);
+  const [pendingDrawRequest, setPendingDrawRequest] = useState(false);
+  const [pendingUndoRequest, setPendingUndoRequest] = useState(false);
+  const [pendingRestartRequest, setPendingRestartRequest] = useState(false);
+
+  const pollTimerRef = useRef(null);
+  const pollCallbackRef = useRef(() => {});
+  const lastOutcomeRef = useRef(null);
+  const communicationRef = useRef(null);
+  const processedMessageIdsRef = useRef(new Set());
+  const emoteTimeoutRef = useRef(null);
+  const mediaRecorderRef = useRef(null);
+  const voiceStreamRef = useRef(null);
+  const lastDrawProposerRef = useRef(null);
+  const lastUndoRequesterRef = useRef(null);
+
+  // Redirect if missing critical info
+  useEffect(() => {
+    if (!roomId && !roomCode) {
+      toast.error("Missing room information. Returning home.");
+      navigate("/");
+    }
+  }, [roomId, roomCode, navigate]);
+
+  useEffect(() => {
+    if (!playerId) {
+      if (!isAuthenticated()) {
+        toast.error("Please sign in to play Gomoku.");
+        navigate("/login");
+      } else {
+        toast.error("Unable to determine your player ID. Returning home.");
+        navigate("/");
+      }
+    }
+  }, [playerId, navigate]);
+
+  useEffect(() => {
+    setLobbyStatus(locationState.lobbyStatus || "waiting");
+    setKnownPlayers(
+      Array.isArray(locationState.players) ? locationState.players : []
+    );
+    setPlayerProfiles({});
+    setGameState(null);
+    setMessages([]);
+    setEmote(null);
+    setHoverCell(null);
+  }, [locationState, roomCode, roomId]);
+
+  useEffect(() => {
+    setIsMuted(!sound);
+  }, [sound]);
+
+  // Manual refresh function - triggers immediate poll without waiting for timer
+  const refreshGameState = useCallback(() => {
+    if (pollCallbackRef.current) {
+      // Clear current timer
+      if (pollTimerRef.current) {
+        clearTimeout(pollTimerRef.current);
+      }
+      // Trigger immediate poll (which will reschedule itself)
+      pollCallbackRef.current();
+    }
+  }, []);
+
+  const resolveProfile = useCallback(
+      (id) => {
+        const key = String(id ?? "");
+        if (!key) {
+          return buildFallbackProfile("");
+        }
+        return playerProfiles[key] || buildFallbackProfile(key);
+      },
+      [playerProfiles]
+  );
+
+  // Determine current player's color, use string comparison to avoid precision issues
+  const playerColor = useMemo(() => {
+    if (!gameState || !playerId) return null;
+    if (gameState.blackPlayerId && String(gameState.blackPlayerId) === String(playerId)) {
+      return "black";
+    }
+    if (gameState.whitePlayerId && String(gameState.whitePlayerId) === String(playerId)) {
+      return "white";
+    }
+    return null;
+  }, [gameState, playerId]);
+
+  // Detect pending draw or undo requests from opponent
+  useEffect(() => {
+    if (!gameState || !playerId || !playerColor) return;
+
+    // Check for draw proposal
+    const drawProposer = gameState?.drawProposerColor;
+    if (drawProposer && drawProposer !== playerColor.toUpperCase()) {
+      // Opponent proposed draw
+      const drawKey = `${roomId}-${gameState.version}-${drawProposer}`;
+      if (lastDrawProposerRef.current !== drawKey) {
+        lastDrawProposerRef.current = drawKey;
+        setPendingDrawRequest(true);
+      }
+    } else {
+      if (pendingDrawRequest) {
+        setPendingDrawRequest(false);
+      }
+    }
+
+    // Check for undo request from lastAction
+    const lastAction = gameState?.lastAction;
+    if (lastAction?.type === "UNDO") {
+      const requester = lastAction.playerId;
+      if (requester && String(requester) !== String(playerId)) {
+        // Opponent requested undo
+        const undoKey = `${roomId}-${gameState.version}-${requester}-${lastAction.timestamp}`;
+        if (lastUndoRequesterRef.current !== undoKey) {
+          lastUndoRequesterRef.current = undoKey;
+          setPendingUndoRequest(true);
+        }
+      }
+    } else {
+      if (pendingUndoRequest) {
+        setPendingUndoRequest(false);
+      }
+    }
+
+    // Check for restart request from lastAction
+    if (lastAction?.type === "RESTART") {
+      const requester = lastAction.playerId;
+      if (requester && String(requester) !== String(playerId)) {
+        // Opponent requested restart
+        const restartKey = `${roomId}-${gameState.version}-${requester}-${lastAction.timestamp}`;
+        if (lastUndoRequesterRef.current !== restartKey) {
+          lastUndoRequesterRef.current = restartKey;
+          setPendingRestartRequest(true);
+        }
+      }
+    } else {
+      if (pendingRestartRequest) {
+        setPendingRestartRequest(false);
+      }
+    }
+  }, [gameState, playerId, playerColor, roomId, pendingDrawRequest, pendingUndoRequest, pendingRestartRequest, resolveProfile, refreshGameState]);
+
+  useEffect(() => {
+    const ids = Array.from(
+      new Set(
+        knownPlayers
+          .filter((id) => id !== null && id !== undefined)
+          .map((id) => String(id))
+      )
+    );
+    const missing = ids.filter((id) => !playerProfiles[id]);
+    if (!missing.length) {
+      return;
+    }
+
+    let cancelled = false;
+    const loadProfiles = async () => {
+      try {
+        const results = await Promise.all(
+          missing.map(async (id) => {
+            try {
+              const data = await userApi.fetchPublicProfile(id);
+              return [id, normalizePlayerProfile(data, id)];
+            } catch (error) {
+              return [id, buildFallbackProfile(id)];
+            }
+          })
+        );
+        if (cancelled) return;
+        setPlayerProfiles((prev) => {
+          const next = { ...prev };
+          results.forEach(([id, profile]) => {
+            next[id] = profile;
+          });
+          return next;
+        });
+      } catch (error) {
+        if (!cancelled) {
+          console.warn("Failed to load player profile(s)", error);
+        }
+      }
+    };
+
+    loadProfiles();
+    return () => {
+      cancelled = true;
+    };
+  }, [knownPlayers, playerProfiles]);
+
+  // Poll backend for game state every 2 seconds
+  useEffect(() => {
+    if (!roomId || !playerId) {
+      setLoadingGame(false);
+      return;
+    }
+
+    let cancelled = false;
+
+    const poll = async () => {
+      try {
+        const state = await gameApi.fetchGameState(roomId);
+        if (cancelled) {
+          return;
+        }
+        setGameState(state);
+        setLobbyStatus((prev) => prev || "matched");
+        const players = [];
+        if (state?.blackPlayerId) {
+          players.push(String(state.blackPlayerId));
+        }
+        if (state?.whitePlayerId) {
+          players.push(String(state.whitePlayerId));
+        }
+        if (players.length > 0) {
+          const next = Array.from(new Set(players));
+          setKnownPlayers((prev) => {
+            if (
+              prev.length === next.length &&
+              prev.every((value, index) => value === next[index])
+            ) {
+              return prev;
+            }
+            return next;
+          });
+        } else {
+          setKnownPlayers((prev) => (prev.length ? [] : prev));
+        }
+        setGameError("");
+      } catch (err) {
+        if (cancelled) {
+          return;
+        }
+        if (err?.status === 404) {
+          // No game document yet; waiting for both players to ready
+          setGameState(null);
+          setGameError("");
+        } else if (err?.status === 401 || err?.status === 403) {
+          setGameError("Access denied. Please rejoin the room from the lobby.");
+        } else {
+          setGameError(err?.message || "Failed to load game state.");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingGame(false);
+          // Always schedule next poll to ensure continuous polling
+          pollTimerRef.current = setTimeout(() => poll(), POLL_INTERVAL_MS);
+        }
+      }
+    };
+
+    // Store poll function in ref for manual refresh
+    pollCallbackRef.current = poll;
+
+    // Start polling immediately
+    poll();
+
+    return () => {
+      cancelled = true;
+      if (pollTimerRef.current) {
+        clearTimeout(pollTimerRef.current);
+      }
+    };
+  }, [roomId, playerId]);
+
+  const boardSize = gameState?.currentState?.boardSize || BOARD_DEFAULT_SIZE;
+  const boardMatrix = useMemo(
+    () => mapBoardSnapshot(gameState?.currentState),
+    [gameState]
+  );
+
+  const boardLineColor = useMemo(
+    () =>
+      isColorDark(boardColor)
+        ? "rgba(255,255,255,0.3)"
+        : "rgba(0,0,0,0.25)",
+    [boardColor]
+  );
+
+  const currentTurnColor =
+    gameState?.currentState?.currentTurn === "BLACK"
+      ? "black"
+      : gameState?.currentState?.currentTurn === "WHITE"
+      ? "white"
+      : null;
+
+  const handleViewProfile = useCallback(
+    (id) => {
+      if (!id) return;
+      navigate(`/players/${id}`, {
+        state: {
+          fromRoomId: roomId,
+        },
+      });
+    },
+    [navigate, roomId]
+  );
+
+  const uniqueKnownPlayers = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          knownPlayers
+            .filter((id) => id !== null && id !== undefined)
+            .map((id) => String(id))
+        )
+      ),
+    [knownPlayers]
+  );
+
+  const renderPlayerLabel = (id, accentClass) => {
+    if (!id) {
+      return "Waiting";
+    }
+    const profile = resolveProfile(id);
+    return (
+      <button
+        type="button"
+        onClick={() => handleViewProfile(profile.userId)}
+        className={`underline-offset-4 hover:underline focus:underline ${accentClass}`}
+        title={`View ${profile.nickname}'s profile`}
+      >
+        {profile.nickname}
+      </button>
+    );
+  };
+
+  const opponentColor =
+    playerColor === "black" ? "white" : playerColor === "white" ? "black" : null;
+
+  const playerReady =
+    playerColor === "black"
+      ? !!gameState?.blackReady
+      : playerColor === "white"
+      ? !!gameState?.whiteReady
+      : false;
+
+  const opponentReady =
+    opponentColor === "black"
+      ? !!gameState?.blackReady
+      : opponentColor === "white"
+      ? !!gameState?.whiteReady
+      : false;
+
+  const gameStatus = gameState?.status || "WAITING";
+
+  const winnerCode = gameState?.currentState?.winner;
+  const winnerLabel =
+    winnerCode === 1
+      ? "Black"
+      : winnerCode === 2
+      ? "White"
+      : winnerCode === 0
+      ? "Draw"
+      : null;
+
+  const isMyTurn =
+    playerColor != null &&
+    gameStatus === "PLAYING" &&
+    currentTurnColor === playerColor;
+
+  const canInteract = !!playerColor && gameStatus === "PLAYING";
+
+  const winningSequence = useMemo(() => {
+    if (winnerCode !== 1 && winnerCode !== 2) {
+      return [];
+    }
+    const targetColor = winnerCode === 1 ? "black" : "white";
+    return findWinningSequence(boardMatrix, targetColor);
+  }, [boardMatrix, winnerCode]);
+
+  const winningCells = useMemo(() => {
+    if (!winningSequence.length) {
+      return new Set();
+    }
+    return new Set(winningSequence.map((pos) => `${pos.row}-${pos.col}`));
+  }, [winningSequence]);
+
+  const boardCursorClass =
+    canInteract && !loadingGame ? "cursor-none" : "cursor-not-allowed";
+
+  const showEmote = useCallback((emoji) => {
+    if (!emoji) return;
+    setEmote(emoji);
+    if (emoteTimeoutRef.current) {
+      clearTimeout(emoteTimeoutRef.current);
+    }
+    emoteTimeoutRef.current = setTimeout(() => {
+      setEmote(null);
+    }, 1800);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (emoteTimeoutRef.current) {
+        clearTimeout(emoteTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const appendMessage = useCallback((entry) => {
+    const id = `${entry.type}:${entry.senderId}:${entry.sentAt}`;
+    if (processedMessageIdsRef.current.has(id)) {
+      return;
+    }
+    processedMessageIdsRef.current.add(id);
+    setMessages((prev) => {
+      const next = [...prev, entry];
+      if (next.length > 150) {
+        next.shift();
+      }
+      return next;
+    });
+  }, []);
+
+  const decodeVoiceChunk = (payload) => {
+    if (!payload?.data) return null;
+    try {
+      const binaryString =
+        typeof atob === "function"
+          ? atob(payload.data)
+          : Buffer.from(payload.data, "base64").toString("binary");
+      const len = binaryString.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i += 1) {
+        bytes[i] = binaryString.charCodeAt(i);
+      }
+      return new Blob([bytes], { type: payload.mimeType || "audio/webm" });
+    } catch (error) {
+      console.warn("Failed to decode voice payload", error);
+      return null;
+    }
+  };
+
+  const playVoiceChunk = useCallback(
+    (payload, senderId) => {
+      const blob = decodeVoiceChunk(payload);
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      audio.play().catch(() => {});
+      const revoke = () => URL.revokeObjectURL(url);
+      audio.addEventListener("ended", revoke, { once: true });
+      setTimeout(revoke, 8000);
+      appendMessage({
+        id: `voice:${senderId}:${Date.now()}`,
+        senderId,
+        senderLabel: String(senderId) === String(playerId) ? "You" : `Player ${senderId}`,
+        text: "[Voice message]",
+        type: "voice",
+        sentAt: Date.now(),
+        isSelf: String(senderId) === String(playerId),
+      });
+    },
+    [appendMessage, playerId]
+  );
+
+  useEffect(() => {
+    if (!roomId || !playerId) {
+      return undefined;
+    }
+    const { token } = getAuthData() || {};
+    const wsUrl = buildCommunicationStreamUrl(API_BASE_URL, roomId, playerId, token);
+    const channel = createCommunicationChannel({
+      roomId,
+      playerId,
+      onEvent: (event) => {
+        if (!event) return;
+        switch (event.type) {
+          case "chat": {
+            const isSelf = String(event.senderId) === String(playerId);
+            appendMessage({
+              id: `chat:${event.senderId}:${event.sentAt}`,
+              senderId: event.senderId,
+              senderLabel: isSelf ? "You" : `Player ${event.senderId}`,
+              text: event.payload?.message || "",
+              type: "chat",
+              sentAt: event.sentAt,
+              isSelf,
+            });
+            break;
+          }
+          case "emote":
+            showEmote(event.payload?.emote);
+            break;
+          case "voice":
+            playVoiceChunk(event.payload, event.senderId);
+            break;
+          case "hello":
+            if (event.senderId && String(event.senderId) !== String(playerId)) {
+              setKnownPlayers((prev) => {
+                const id = String(event.senderId);
+                if (prev.includes(id)) {
+                  return prev;
+                }
+                return [...prev, id];
+              });
+            }
+            break;
+          case "bye":
+            if (event.senderId) {
+              setKnownPlayers((prev) =>
+                prev.filter((id) => String(id) !== String(event.senderId))
+              );
+            }
+            break;
+          default:
+            break;
+        }
+      },
+      wsUrl,
+    });
+    communicationRef.current = channel;
+    return () => {
+      channel.close();
+      communicationRef.current = null;
+    };
+  }, [appendMessage, playVoiceChunk, playerId, roomId, showEmote]);
+
+  useEffect(() => {
+    if (winnerCode == null || winnerCode < 0) {
+      lastOutcomeRef.current = null;
+      return;
+    }
+
+    if (lastOutcomeRef.current === winnerCode) {
+      return;
+    }
+
+    lastOutcomeRef.current = winnerCode;
+
+    if (isMuted || !sound) {
+      return;
+    }
+
+    const playerWon =
+      (winnerCode === 1 && playerColor === "black") ||
+      (winnerCode === 2 && playerColor === "white");
+
+    const audioSrc =
+      winnerCode === 0
+        ? "/sounds/victory.mp3"
+        : playerWon
+        ? "/sounds/victory.mp3"
+        : "/sounds/lose.mp3";
+
+    const outcomeAudio = new Audio(audioSrc);
+    outcomeAudio.volume = playerWon ? 0.7 : 0.55;
+    outcomeAudio.play().catch(() => {});
+  }, [winnerCode, playerColor, sound, isMuted]);
+
+  // Settle match when game finishes - only winner calls the API
+  const settledMatchRef = useRef(null);
+  const settlingRef = useRef(false);
+
+  useEffect(() => {
+    if (winnerCode == null || winnerCode < 0 || gameStatus !== "FINISHED") {
+      return;
+    }
+
+    // Avoid settling the same match twice
+    if (settledMatchRef.current === roomId) {
+      return;
+    }
+
+    // Prevent concurrent settlement calls
+    if (settlingRef.current) {
+      return;
+    }
+
+    const blackPlayerId = gameState?.blackPlayerId;
+    const whitePlayerId = gameState?.whitePlayerId;
+
+    if (!roomId || !blackPlayerId || !whitePlayerId || !playerId) {
+      return;
+    }
+
+    // Determine if current player should settle the match
+    // Only the winner calls settle API (or black player in case of draw)
+    const shouldSettle =
+      winnerCode === 0
+        ? String(playerId) === String(blackPlayerId) // Draw: black player settles
+        : (winnerCode === 1 && String(playerId) === String(blackPlayerId)) || // Black wins
+          (winnerCode === 2 && String(playerId) === String(whitePlayerId));  // White wins
+
+    if (!shouldSettle) {
+      console.log("Not the winner, skipping settlement call");
+      return;
+    }
+
+    const settleMatch = async () => {
+      // Mark as settling BEFORE making the API call
+      settlingRef.current = true;
+      settledMatchRef.current = roomId;
+
+      try {
+        // Determine winner and loser based on winnerCode
+        // winnerCode: 0 = draw, 1 = black wins, 2 = white wins
+        const settlementData = {
+          matchId: roomId,
+          winnerId: winnerCode === 0 ? null : winnerCode === 1 ? blackPlayerId : whitePlayerId,
+          loserId: winnerCode === 0 ? null : winnerCode === 1 ? whitePlayerId : blackPlayerId,
+          modeType: gameState.modeType || "CASUAL", // Get mode from game state, default to CASUAL
+        };
+
+        await rankingApi.settleMatch(settlementData);
+        console.log("Match settled successfully by winner:", settlementData);
+      } catch (error) {
+        console.error("Failed to settle match:", error);
+        // Reset on error to allow retry
+        settledMatchRef.current = null;
+        // Don't show error to user as this is a background operation
+      } finally {
+        settlingRef.current = false;
+      }
+    };
+
+    settleMatch();
+  }, [winnerCode, gameStatus, roomId, gameState, gameState?.modeType, playerId, playerColor]);
+
+  const handleToggleReady = async () => {
+    if (!roomId || !playerId) return;
+    setReadying(true);
+    try {
+      const state = await gameApi.readyUp(roomId, playerId);
+      setGameState(state);
+      // Use string comparison to check if player is ready
+      const readyNow =
+        (String(state.blackPlayerId) === String(playerId) && state.blackReady) ||
+        (String(state.whitePlayerId) === String(playerId) && state.whiteReady);
+      toast.success(readyNow ? "You are ready!" : "You are no longer ready.");
+      refreshGameState();
+    } catch (err) {
+      toast.error(err?.message || "Failed to update ready status.");
+    } finally {
+      setReadying(false);
+    }
+  };
+
+  const handleMove = async (row, col) => {
+    if (!roomId || !playerId) return;
+    if (!isMyTurn) {
+      toast.info("Wait for your turn.");
+      return;
+    }
+    if (boardMatrix[row]?.[col]) {
+      return;
+    }
+    try {
+      // Send coordinates: x=row, y=col (backend expects board[x][y] format)
+      const state = await gameApi.makeMove(roomId, playerId, row, col);
+      setGameState(state);
+      refreshGameState();
+      if (!isMuted && sound) {
+        new Audio("/sounds/place.wav").play().catch(() => {});
+      }
+    } catch (err) {
+      toast.error(err?.message || "Move failed.");
+      refreshGameState();
+    }
+  };
+
+  const handleSurrender = async () => {
+    if (!roomId || !playerId) return;
+    if (!window.confirm("Are you sure you want to surrender?")) {
+      return;
+    }
+    setSurrendering(true);
+    try {
+      const state = await gameApi.surrender(roomId, playerId);
+      setGameState(state);
+      toast.info("You surrendered. Better luck next time!");
+      refreshGameState();
+    } catch (err) {
+      toast.error(err?.message || "Failed to surrender.");
+    } finally {
+      setSurrendering(false);
+    }
+  };
+
+  const handleProposeDraw = async () => {
+    if (!roomId || !playerId) return;
+    setProposingDraw(true);
+    try {
+      const state = await gameApi.proposeDraw(roomId, playerId);
+      setGameState(state);
+      toast.info("Draw proposal sent.");
+      refreshGameState();
+    } catch (err) {
+      toast.error(err?.message || "Failed to propose a draw.");
+    } finally {
+      setProposingDraw(false);
+    }
+  };
+
+  const handleRespondDraw = async (accept) => {
+    if (!roomId || !playerId) return;
+    try {
+      const state = await gameApi.respondDraw(roomId, playerId, accept);
+      setGameState(state);
+      toast.success(accept ? "Draw accepted." : "Draw declined.");
+      setPendingDrawRequest(false);
+      lastDrawProposerRef.current = null;
+      refreshGameState();
+    } catch (err) {
+      toast.error(err?.message || "Failed to respond to draw.");
+    }
+  };
+
+  const handleRespondUndo = async (accept) => {
+    if (!roomId || !playerId) return;
+    try {
+      const state = await gameApi.respondUndo(roomId, playerId, accept);
+      setGameState(state);
+      toast.success(accept ? "Undo approved." : "Undo declined.");
+      setPendingUndoRequest(false);
+      lastUndoRequesterRef.current = null;
+      refreshGameState();
+    } catch (err) {
+      toast.error(err?.message || "Failed to respond to undo.");
+    }
+  };
+
+  const handleRespondRestart = async (accept) => {
+    if (!roomId || !playerId) return;
+    try {
+      const state = await gameApi.respondRestart(roomId, playerId, accept);
+      setGameState(state);
+      toast.success(accept ? "Restart accepted." : "Restart declined.");
+      setPendingRestartRequest(false);
+      lastUndoRequesterRef.current = null;
+      refreshGameState();
+    } catch (err) {
+      toast.error(err?.message || "Failed to respond to restart.");
+    }
+  };
+
+  const handleRequestUndo = async () => {
+    if (!roomId || !playerId) return;
+    setRequestingUndo(true);
+    try {
+      const state = await gameApi.requestUndo(roomId, playerId);
+      setGameState(state);
+      toast.info("Undo request sent.");
+      refreshGameState();
+    } catch (err) {
+      toast.error(err?.message || "Failed to request undo.");
+    } finally {
+      setRequestingUndo(false);
+    }
+  };
+
+  const stopVoiceTransmission = useCallback(() => {
+    if (mediaRecorderRef.current) {
+      const recorder = mediaRecorderRef.current;
+      recorder.ondataavailable = null;
+      if (recorder.state !== "inactive") {
+        recorder.stop();
+      }
+      mediaRecorderRef.current = null;
+    }
+    if (voiceStreamRef.current) {
+      voiceStreamRef.current.getTracks().forEach((track) => track.stop());
+      voiceStreamRef.current = null;
+    }
+    if (micOn) {
+      setMicOn(false);
+      toast.info("Voice channel disabled.");
+    }
+  }, [micOn]);
+
+  const sendVoiceBlob = useCallback(
+    async (blob) => {
+      if (!blob || !blob.size) return;
+      const arrayBuffer = await blob.arrayBuffer();
+      const bytes = new Uint8Array(arrayBuffer);
+      let binary = "";
+      for (let i = 0; i < bytes.byteLength; i += 1) {
+        binary += String.fromCharCode(bytes[i]);
+      }
+      const base64 = btoa(binary);
+      communicationRef.current?.sendVoiceChunk({
+        mimeType: blob.type || "audio/webm",
+        data: base64,
+      });
+    },
+    []
+  );
+
+  const startVoiceTransmission = useCallback(async () => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      toast.error("Voice chat is not supported in this browser.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      voiceStreamRef.current = stream;
+      const recorder = new MediaRecorder(stream, {
+        mimeType:
+          MediaRecorder.isTypeSupported("audio/webm")
+            ? "audio/webm"
+            : undefined,
+      });
+      mediaRecorderRef.current = recorder;
+      recorder.ondataavailable = async (event) => {
+        if (event.data && event.data.size > 0) {
+          await sendVoiceBlob(event.data);
+        }
+      };
+      recorder.onerror = (err) => {
+        console.warn("MediaRecorder error", err);
+        toast.error("Voice channel encountered an error.");
+        stopVoiceTransmission();
+      };
+      recorder.start(1500);
+      setMicOn(true);
+      toast.success("Voice channel enabled.");
+    } catch (error) {
+      console.warn("Unable to access microphone", error);
+      toast.error("Unable to access microphone.");
+      stopVoiceTransmission();
+    }
+  }, [sendVoiceBlob, stopVoiceTransmission]);
+
+  const toggleVoice = () => {
+    if (micOn) {
+      stopVoiceTransmission();
+    } else {
+      startVoiceTransmission();
+    }
+  };
+
+  const handleRestartGame = async () => {
+    if (!roomId || !playerId || gameStatus !== "FINISHED") {
+      return;
+    }
+    setRestarting(true);
+    try {
+      const state = await gameApi.requestRestart(roomId, playerId);
+      setGameState(state);
+      toast.info("Restart requested. Waiting for opponent to accept.");
+      refreshGameState();
+    } catch (err) {
+      toast.error(err?.message || "Failed to restart the game.");
+    } finally {
+      setRestarting(false);
+    }
+  };
+
+  const handleLeaveRoom = async () => {
+    if (!roomCode || !playerId) {
+      stopVoiceTransmission();
+      navigate("/");
+      return;
+    }
+    try {
+      await lobbyApi.leaveRoom(roomCode, playerId);
+    } catch (err) {
+      console.warn("Failed to leave room gracefully:", err);
+    } finally {
+      stopVoiceTransmission();
+      navigate("/");
+    }
+  };
+
+  const handleSendMessage = (e) => {
+    e.preventDefault();
+    const trimmed = input.trim();
+    if (!trimmed) {
+      return;
+    }
+    if (communicationRef.current) {
+      communicationRef.current.sendChat(trimmed);
+    } else {
+      appendMessage({
+        id: `local:${playerId}:${Date.now()}`,
+        senderId: playerId,
+        senderLabel: "You",
+        text: trimmed,
+        type: "chat",
+        sentAt: Date.now(),
+        isSelf: true,
+      });
+    }
+    setInput("");
+  };
+
+  const sendEmote = (emoji) => {
+    if (!emoji) return;
+    showEmote(emoji);
+    communicationRef.current?.sendEmote(emoji);
+  };
+
+  const INTERSECTIONS = boardSize;
   const STEPS = INTERSECTIONS - 1;
   const STEP_PCT = 100 / STEPS;
   const EDGE_PADDING_PCT = STEP_PCT / 2;
   const HITBOX_PCT = STEP_PCT;
 
-  const [board, setBoard] = useState(
-    Array(INTERSECTIONS)
-      .fill()
-      .map(() => Array(INTERSECTIONS).fill(null))
-  );
-  const [currentPlayer, setCurrentPlayer] = useState("black");
-  const [hoverCell, setHoverCell] = useState(null);
-
-  const [isMuted, setIsMuted] = useState(!sound);
-  const [micOn, setMicOn] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [messages, setMessages] = useState([]);
-  const [input, setInput] = useState("");
-  const [emote, setEmote] = useState(null);
-
-  const [timerBlack, setTimerBlack] = useState(30);
-  const [timerWhite, setTimerWhite] = useState(30);
-  const timerRef = useRef();
-
-  // Timer logic
   useEffect(() => {
-    timerRef.current = setInterval(() => {
-      if (currentPlayer === "black") setTimerBlack((t) => (t > 0 ? t - 1 : 0));
-      else setTimerWhite((t) => (t > 0 ? t - 1 : 0));
-    }, 1000);
-    return () => clearInterval(timerRef.current);
-  }, [currentPlayer]);
-
-  const handleMove = (r, c) => {
-    if (board[r][c]) return;
-    const newBoard = board.map((row) => [...row]);
-    newBoard[r][c] = currentPlayer;
-    setBoard(newBoard);
-    setCurrentPlayer((p) => (p === "black" ? "white" : "black"));
-    if (sound && !isMuted) new Audio("/sounds/place.wav").play();
-  };
-
-  const handleSendMessage = (e) => {
-    e.preventDefault();
-    if (input.trim()) {
-      setMessages((m) => [...m, { sender: currentPlayer, text: input.trim() }]);
-      setInput("");
-    }
-  };
-
-  const sendEmote = (emoji) => {
-    setEmote(emoji);
-    setTimeout(() => setEmote(null), 2000);
-  };
+    return () => {
+      stopVoiceTransmission();
+    };
+  }, [stopVoiceTransmission]);
 
   return (
     <div className="relative min-h-screen w-full bg-[#F1F1F1] dark:bg-[#0D1B2A] text-gray-900 dark:text-gray-100 overflow-hidden">
@@ -73,15 +1090,109 @@ export default function GameRoom() {
           Game Room
         </h1>
 
-        {/* === Controls Bar (Sticky) === */}
-        <div className="sticky top-0 z-20 w-full bg-white/80 dark:bg-[#0F2538]/80 backdrop-blur rounded-b-xl shadow-sm p-2 sm:p-3 flex flex-col sm:flex-row justify-center items-center gap-2 sm:gap-4">
-          {/* Basic Control Buttons */}
-          <div className="flex justify-center items-center gap-2 sm:gap-3">
+        <SectionCard className="w-full max-w-5xl mb-4 bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-4 sm:p-6">
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 text-sm sm:text-base">
+            <div>
+              <div className="flex items-center gap-2 mb-2">
+                <span className="font-semibold text-[#003D7C] dark:text-[#FFD166]">
+                  Room Code:
+                </span>
+                {roomCode ? (
+                  <>
+                    <span className="font-mono font-bold text-lg text-[#003D7C] dark:text-[#4B8CD9]">
+                      {roomCode}
+                    </span>
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(roomCode);
+                        toast.success("Room code copied!");
+                      }}
+                      className="px-2 py-1 bg-[#EF7C00] text-white text-xs rounded hover:bg-[#D66D00] transition-all duration-200"
+                      title="Copy room code"
+                    >
+                      📋
+                    </button>
+                  </>
+                ) : (
+                  <span>—</span>
+                )}
+              </div>
+              <p>
+                <span className="font-semibold text-[#003D7C] dark:text-[#FFD166]">
+                  Status:
+                </span>{" "}
+                {gameError ? "Error" : statusLabel(gameStatus)}
+              </p>
+            </div>
+            <div>
+              <p>
+                <span className="font-semibold">Your Color:</span>{" "}
+                {colorLabel(playerColor)}
+              </p>
+              <p>
+                <span className="font-semibold">Turn:</span>{" "}
+                {gameStatus !== "PLAYING"
+                  ? "—"
+                  : currentTurnColor === "black"
+                  ? "Black"
+                  : currentTurnColor === "white"
+                  ? "White"
+                  : "—"}
+              </p>
+            </div>
+            <div>
+              <p>
+                <span className="font-semibold">You Ready:</span>{" "}
+                {playerReady ? "Yes" : "No"}
+              </p>
+              <p>
+                <span className="font-semibold">Opponent Ready:</span>{" "}
+                {opponentColor ? (opponentReady ? "Yes" : "No") : "—"}
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <button
+                onClick={handleToggleReady}
+                disabled={readying || !roomId || !playerId}
+                className={`flex items-center justify-center gap-2 px-4 py-2 rounded-md font-semibold transition ${
+                  playerReady
+                    ? "bg-green-600 text-white hover:bg-green-700"
+                    : "bg-[#003D7C] text-white hover:bg-[#EF7C00]"
+                } disabled:opacity-60 disabled:cursor-not-allowed`}
+              >
+                <PlayCircle size={18} />
+                {readying ? "Updating..." : playerReady ? "Ready ✅" : "Ready Up"}
+              </button>
+              <button
+                onClick={handleLeaveRoom}
+                className="flex items-center justify-center gap-2 px-4 py-2 rounded-md font-semibold bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 transition"
+              >
+                <LogOut size={18} />
+                Leave
+              </button>
+            </div>
+          </div>
+          {winnerLabel && (
+            <div className="mt-3 text-center text-sm sm:text-base font-semibold text-[#EF7C00]">
+              Result: {winnerLabel === "Draw" ? "It's a draw!" : `${winnerLabel} wins!`}
+            </div>
+          )}
+          {gameError && (
+            <div className="mt-3 text-center text-sm text-red-500">
+              {gameError}
+            </div>
+          )}
+        </SectionCard>
+
+        {/* Controls Bar */}
+        <div className="sticky top-0 z-20 w-full bg-white/80 dark:bg-[#0F2538]/80 backdrop-blur rounded-b-xl shadow-sm p-3 flex flex-wrap justify-center items-center gap-3 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3">
             <button
-              onClick={() => setMicOn(!micOn)}
+              onClick={toggleVoice}
               className={`p-2 sm:p-2.5 rounded-full transition ${
-                micOn ? "bg-[#EF7C00]" : "bg-gray-300 dark:bg-gray-700"
+                micOn ? "bg-[#EF7C00] text-white" : "bg-gray-300 dark:bg-gray-700"
               }`}
+              title={micOn ? "Mute microphone" : "Enable microphone"}
             >
               {micOn ? <Mic size={18} /> : <MicOff size={18} />}
             </button>
@@ -89,73 +1200,60 @@ export default function GameRoom() {
             <button
               onClick={() => setIsMuted(!isMuted)}
               className={`p-2 sm:p-2.5 rounded-full transition ${
-                isMuted ? "bg-gray-300 dark:bg-gray-700" : "bg-[#EF7C00]"
+                isMuted ? "bg-gray-300 dark:bg-gray-700" : "bg-[#EF7C00] text-white"
               }`}
+              title={isMuted ? "Enable sound" : "Mute sound"}
             >
               {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
             </button>
-
-            <button
-              onClick={() => setMenuOpen(!menuOpen)}
-              className={`p-2 sm:p-2.5 rounded-full text-white transition-transform duration-300 ${
-                menuOpen
-                  ? "bg-[#EF7C00] rotate-90"
-                  : "bg-[#003D7C] hover:bg-[#EF7C00]"
-              }`}
-            >
-              <Settings size={18} />
-            </button>
           </div>
 
-          {/* Responsive Controls Menu */}
-          <div
-            className={`transition-all duration-300 ease-in-out overflow-hidden w-full sm:w-auto ${
-              menuOpen
-                ? "opacity-100 max-h-40 mt-2 sm:mt-0"
-                : "opacity-0 max-h-0 mt-0 pointer-events-none"
-            }`}
-          >
-            {menuOpen && (
-              <div
-                className="
-                  flex flex-wrap justify-center sm:justify-start gap-2 sm:gap-3
-                  px-2 py-2 sm:py-1 border-t sm:border-t-0 sm:border-l
-                  border-gray-300 dark:border-gray-700
-                  text-xs sm:text-sm
-                "
+          <div className="hidden sm:block w-px h-6 bg-gray-300 dark:bg-gray-700" />
+
+          <div className="flex flex-wrap justify-center items-center gap-2 sm:gap-3 text-xs sm:text-sm">
+            <button
+              onClick={handleRequestUndo}
+              disabled={!canInteract || requestingUndo}
+              className="flex items-center justify-center gap-1 px-3 py-1.5 bg-white/80 dark:bg-gray-800/70 border border-gray-400 rounded transition hover:border-[#EF7C00] hover:shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              <RotateCcw size={16} />
+              Undo
+            </button>
+            <button
+              onClick={handleProposeDraw}
+              disabled={!canInteract || proposingDraw}
+              className="flex items-center justify-center gap-1 px-3 py-1.5 bg-white/80 dark:bg-gray-800/70 border border-gray-400 rounded transition hover:border-[#EF7C00] hover:shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              <Handshake size={16} />
+              Draw
+            </button>
+            <button
+              onClick={handleSurrender}
+              disabled={surrendering || !canInteract}
+              className="flex items-center justify-center gap-1 px-3 py-1.5 bg-white/80 dark:bg-gray-800/70 border border-gray-400 rounded transition hover:border-[#EF7C00] hover:shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              <ShieldOff size={16} />
+              Surrender
+            </button>
+            {gameStatus === "FINISHED" && (
+              <button
+                onClick={handleRestartGame}
+                disabled={restarting}
+                className="flex items-center justify-center gap-1 px-3 py-1.5 bg-white/80 dark:bg-gray-800/70 border border-gray-400 rounded transition hover:border-[#EF7C00] hover:shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                {[
-                  { text: "Undo", icon: "🔁" },
-                  { text: "Redo", icon: "↩️" },
-                  { text: "Draw", icon: "✋" },
-                  { text: "Surrender", icon: "🏳️" },
-                  { text: "Quit", icon: "🚪" },
-                ].map((b, i) => (
-                  <button
-                    key={i}
-                    className="
-                      flex items-center justify-center gap-1 px-3 py-1.5
-                      bg-white/80 dark:bg-gray-800/70 border border-gray-400 rounded
-                      transition hover:border-[#EF7C00] hover:shadow-sm
-                      w-[45%] sm:w-auto text-center
-                    "
-                  >
-                    <span>{b.icon}</span>
-                    <span className="whitespace-nowrap">{b.text}</span>
-                  </button>
-                ))}
-              </div>
+                <RefreshCcw size={16} />
+                {restarting ? "Restarting..." : "Restart"}
+              </button>
             )}
           </div>
         </div>
 
-        {/* === Main Content === */}
         <div className="flex flex-col lg:flex-row gap-6 w-full max-w-6xl mt-6 px-3">
           {/* Game Board */}
           <div className="flex-1 flex flex-col items-center">
             <SectionCard className="w-full bg-white/90 dark:bg-[#0F2538] p-3 sm:p-4 rounded-xl shadow-md flex flex-col items-center">
               <div
-                className="relative aspect-square w-full max-w-[600px] rounded-lg shadow-inner border-2 dark:border-gray-700"
+                className={`relative aspect-square w-full max-w-[600px] rounded-lg shadow-inner border-2 dark:border-gray-700 ${boardCursorClass}`}
                 style={{
                   padding: `${EDGE_PADDING_PCT}%`,
                   backgroundColor: boardColor,
@@ -164,12 +1262,11 @@ export default function GameRoom() {
                 <div
                   className="absolute inset-0"
                   style={{
-                    backgroundImage:
-                      "linear-gradient(to right, rgba(0,0,0,0.15) 1px, transparent 1px), linear-gradient(to bottom, rgba(0,0,0,0.15) 1px, transparent 1px)",
+                    backgroundImage: `linear-gradient(to right, ${boardLineColor} 1px, transparent 1px), linear-gradient(to bottom, ${boardLineColor} 1px, transparent 1px)`,
                     backgroundSize: `calc(100% / ${STEPS}) calc(100% / ${STEPS})`,
                   }}
                 >
-                  {board.map((row, rIdx) =>
+                  {boardMatrix.map((row, rIdx) =>
                     row.map((cell, cIdx) => {
                       const left = (cIdx / STEPS) * 100;
                       const top = (rIdx / STEPS) * 100;
@@ -177,13 +1274,19 @@ export default function GameRoom() {
                         hoverCell &&
                         hoverCell[0] === rIdx &&
                         hoverCell[1] === cIdx;
+                      const cellKey = `${rIdx}-${cIdx}`;
+                      const isWinningStone = winningCells.has(cellKey);
                       return (
                         <div
                           key={`${rIdx}-${cIdx}`}
                           onClick={() => handleMove(rIdx, cIdx)}
                           onMouseEnter={() => setHoverCell([rIdx, cIdx])}
                           onMouseLeave={() => setHoverCell(null)}
-                          className="absolute flex items-center justify-center cursor-pointer"
+                          className={`absolute flex items-center justify-center ${
+                            !canInteract || loadingGame
+                              ? "cursor-not-allowed opacity-70"
+                              : "cursor-none"
+                          }`}
                           style={{
                             left: `${left}%`,
                             top: `${top}%`,
@@ -192,34 +1295,89 @@ export default function GameRoom() {
                             transform: "translate(-50%, -50%)",
                           }}
                         >
-                          {!cell && isHovered && (
-                            <div
-                              className={`rounded-full opacity-50 ${
-                                currentPlayer === "black"
-                                  ? "bg-black"
-                                  : "bg-white border border-gray-300"
-                              }`}
-                              style={{ width: "70%", height: "70%" }}
-                            />
+                          {!cell && isHovered && canInteract && (
+                            stoneStyle === "emoji" ? (
+                              <div
+                                className="flex items-center justify-center text-3xl"
+                                style={{ opacity: 0.7 }}
+                              >
+                                {playerColor === "black" ? blackEmoji : whiteEmoji}
+                              </div>
+                            ) : (
+                              <div
+                                className="rounded-full opacity-60"
+                                style={{
+                                  width: "70%",
+                                  height: "70%",
+                                  background: stoneSurface(
+                                    stoneStyle,
+                                    playerColor === "black" ? blackStone : whiteStone
+                                  ),
+                                  border:
+                                    stoneStyle === "classic"
+                                      ? "1px solid rgba(0,0,0,0.25)"
+                                      : "none",
+                                }}
+                              />
+                            )
                           )}
                           {cell && (
-                            <div
-                              className={`rounded-full ${
-                                cell === "black" ? "bg-black" : "bg-white"
-                              }`}
-                              style={{
-                                width: "70%",
-                                height: "70%",
-                                boxShadow:
-                                  cell === "black"
-                                    ? `0 0 10px ${blackStone}`
-                                    : `0 0 10px ${whiteStone}`,
-                                border:
-                                  cell === "white"
-                                    ? "2px solid rgba(0,0,0,0.1)"
-                                    : "none",
-                              }}
-                            />
+                            <div className="relative flex items-center justify-center w-full h-full">
+                              {isWinningStone && (
+                                <>
+                                  <div
+                                    className="absolute rounded-full animate-ping"
+                                    style={{
+                                      width: "90%",
+                                      height: "90%",
+                                      backgroundColor: "rgba(250, 204, 21, 0.25)",
+                                      zIndex: 0,
+                                      pointerEvents: "none",
+                                    }}
+                                  />
+                                  <div
+                                    className="absolute rounded-full"
+                                    style={{
+                                      width: "78%",
+                                      height: "78%",
+                                      border: "2px solid rgba(250, 204, 21, 0.9)",
+                                      boxShadow: "0 0 18px rgba(250, 204, 21, 0.65)",
+                                      zIndex: 0,
+                                      pointerEvents: "none",
+                                    }}
+                                  />
+                                </>
+                              )}
+                              {stoneStyle === "emoji" ? (
+                                <div
+                                  className="flex items-center justify-center text-3xl"
+                                  style={{ position: "relative", zIndex: 1 }}
+                                >
+                                  {cell === "black" ? blackEmoji : whiteEmoji}
+                                </div>
+                              ) : (
+                                <div
+                                  className="rounded-full"
+                                  style={{
+                                    width: "70%",
+                                    height: "70%",
+                                    background: stoneSurface(
+                                      stoneStyle,
+                                      cell === "black" ? blackStone : whiteStone
+                                    ),
+                                    boxShadow: `0 0 10px ${
+                                      cell === "black" ? blackStone : whiteStone
+                                    }80`,
+                                    border:
+                                      stoneStyle === "classic"
+                                        ? "1px solid rgba(0,0,0,0.25)"
+                                        : "none",
+                                    position: "relative",
+                                    zIndex: 1,
+                                  }}
+                                />
+                              )}
+                            </div>
                           )}
                         </div>
                       );
@@ -228,13 +1386,34 @@ export default function GameRoom() {
                 </div>
               </div>
 
-              {/* Timers */}
               <div className="flex justify-between mt-3 w-full max-w-[600px] text-sm sm:text-base font-semibold">
                 <span className="text-[#003D7C] dark:text-[#FFD166]">
-                  ⚫ Black: {timerBlack}s
+                  ⚫ Black:{" "}
+                  {renderPlayerLabel(
+                    gameState?.blackPlayerId,
+                    "text-[#003D7C] dark:text-[#FFD166]"
+                  )}
                 </span>
-                <span className="text-[#EF7C00]">⚪ White: {timerWhite}s</span>
+                <span className="text-[#EF7C00]">
+                  ⚪ White:{" "}
+                  {renderPlayerLabel(
+                    gameState?.whitePlayerId,
+                    "text-[#EF7C00]"
+                  )}
+                </span>
               </div>
+
+              {loadingGame && (
+                <div className="mt-3 text-sm text-gray-600 dark:text-gray-400">
+                  Loading latest game state...
+                </div>
+              )}
+
+              {gameStatus === "WAITING" && !loadingGame && (
+                <div className="mt-3 text-sm text-gray-600 dark:text-gray-400 text-center">
+                  Waiting for both players to ready up.
+                </div>
+              )}
 
               {emote && (
                 <div className="absolute inset-0 flex justify-center items-center text-6xl animate-bounce">
@@ -244,24 +1423,28 @@ export default function GameRoom() {
             </SectionCard>
           </div>
 
-          {/* Sidebar: Chat + Emotes */}
+          {/* Sidebar */}
           <div className="w-full lg:w-[320px] flex flex-col gap-4">
-            {/* Chat */}
             <SectionCard className="flex flex-col bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-3 sm:p-4 h-[340px]">
               <h2 className="text-lg font-semibold mb-2">Chat</h2>
               <div className="flex-1 overflow-y-auto border-b border-gray-300 dark:border-gray-700 pb-2">
-                {messages.map((m, idx) => (
-                  <p
-                    key={idx}
-                    className={`text-sm my-1 ${
-                      m.sender === "black"
-                        ? "text-[#003D7C]"
-                        : "text-[#EF7C00]"
-                    }`}
-                  >
-                    {m.sender}: {m.text}
-                  </p>
-                ))}
+                {messages.map((m, idx) => {
+                  const key = m.id || idx;
+                  const isBlack = gameState?.blackPlayerId && String(m.senderId) === String(gameState.blackPlayerId);
+                  const isWhite = gameState?.whitePlayerId && String(m.senderId) === String(gameState.whitePlayerId);
+                  const colorClass = isBlack
+                    ? "text-[#003D7C]"
+                    : isWhite
+                    ? "text-[#EF7C00]"
+                    : m.isSelf
+                    ? "text-[#2563eb]"
+                    : "text-gray-600 dark:text-gray-300";
+                  return (
+                    <p key={key} className={`text-sm my-1 ${colorClass}`}>
+                      {m.senderLabel || `Player ${m.senderId}`}: {m.text}
+                    </p>
+                  );
+                })}
               </div>
               <form
                 onSubmit={handleSendMessage}
@@ -278,25 +1461,11 @@ export default function GameRoom() {
                   type="submit"
                   className="bg-[#EF7C00] text-white flex items-center justify-center w-10 hover:bg-[#FFD166]"
                 >
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    className="w-5 h-5"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth={2}
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M22 2L11 13M22 2L15 22L11 13L2 9L22 2Z"
-                    />
-                  </svg>
+                  ➤
                 </button>
               </form>
             </SectionCard>
 
-            {/* Emotes */}
             <SectionCard className="bg-white/90 dark:bg-[#0F2538] p-3 rounded-xl shadow-md">
               <h2 className="text-lg font-semibold mb-2">Emotes</h2>
               <div className="flex flex-wrap justify-center gap-3">
@@ -313,9 +1482,149 @@ export default function GameRoom() {
                 )}
               </div>
             </SectionCard>
+
+            <SectionCard className="bg-white/90 dark:bg-[#0F2538] p-3 rounded-xl shadow-md text-sm text-gray-600 dark:text-gray-300">
+              <h2 className="text-lg font-semibold mb-2">Players</h2>
+              <ul className="space-y-1">
+                {uniqueKnownPlayers.length > 0 ? (
+                  uniqueKnownPlayers.map((id) => {
+                    const profile = resolveProfile(id);
+                    const isSelf = String(id) === String(playerId);
+                    return (
+                      <li
+                        key={id}
+                        className="flex items-center justify-between gap-2"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleViewProfile(profile.userId)}
+                          className="text-left text-[#003D7C] dark:text-[#FFD166] underline-offset-4 hover:underline focus:underline"
+                          title={`View ${profile.nickname}'s profile`}
+                        >
+                          {profile.nickname}
+                        </button>
+                        <span className="text-xs text-gray-500 dark:text-gray-400">
+                          #{profile.userId}
+                          {isSelf ? " • You" : ""}
+                        </span>
+                      </li>
+                    );
+                  })
+                ) : (
+                  <li>No players registered yet.</li>
+                )}
+              </ul>
+              <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                Status: {lobbyStatus}
+              </p>
+            </SectionCard>
           </div>
         </div>
+
+        {/* Draw Request Modal */}
+        {pendingDrawRequest && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+              <div
+                  className="bg-white dark:bg-[#0F2538] rounded-xl shadow-2xl p-6 max-w-md w-full mx-4 border-2 border-[#EF7C00]">
+                <h3 className="text-xl font-bold mb-4 text-[#003D7C] dark:text-[#FFD166]">
+                  Draw Proposal
+                </h3>
+                <p className="mb-6 text-gray-700 dark:text-gray-300">
+                  Your opponent has proposed a draw. Do you agree to end the game in a draw?
+                </p>
+                <div className="flex gap-3 justify-end">
+                  <button
+                      onClick={() => handleRespondDraw(false)}
+                      className="px-4 py-2 rounded-md font-semibold bg-gray-300 dark:bg-gray-700 hover:bg-gray-400 dark:hover:bg-gray-600 transition"
+                  >
+                    Decline
+                  </button>
+                  <button
+                      onClick={() => handleRespondDraw(true)}
+                      className="px-4 py-2 rounded-md font-semibold bg-[#EF7C00] text-white hover:bg-[#D66D00] transition"
+                  >
+                    Accept Draw
+                  </button>
+                </div>
+              </div>
+            </div>
+        )}
+
+        {/* Undo Request Modal */}
+        {pendingUndoRequest && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+              <div
+                  className="bg-white dark:bg-[#0F2538] rounded-xl shadow-2xl p-6 max-w-md w-full mx-4 border-2 border-[#EF7C00]">
+                <h3 className="text-xl font-bold mb-4 text-[#003D7C] dark:text-[#FFD166]">
+                  Undo Request
+                </h3>
+                <p className="mb-6 text-gray-700 dark:text-gray-300">
+                  Your opponent wants to undo their last move. Do you agree?
+                </p>
+                <div className="flex gap-3 justify-end">
+                  <button
+                      onClick={() => handleRespondUndo(false)}
+                      className="px-4 py-2 rounded-md font-semibold bg-gray-300 dark:bg-gray-700 hover:bg-gray-400 dark:hover:bg-gray-600 transition"
+                  >
+                    Decline
+                  </button>
+                  <button
+                      onClick={() => handleRespondUndo(true)}
+                      className="px-4 py-2 rounded-md font-semibold bg-[#EF7C00] text-white hover:bg-[#D66D00] transition"
+                  >
+                    Accept Undo
+                  </button>
+                </div>
+              </div>
+            </div>
+        )}
+
+        {/* Restart Request Modal */}
+        {pendingRestartRequest && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+              <div
+                  className="bg-white dark:bg-[#0F2538] rounded-xl shadow-2xl p-6 max-w-md w-full mx-4 border-2 border-[#EF7C00]">
+                <h3 className="text-xl font-bold mb-4 text-[#003D7C] dark:text-[#FFD166]">
+                  Restart Request
+                </h3>
+                <p className="mb-6 text-gray-700 dark:text-gray-300">
+                  Your opponent wants to restart the game. Do you agree?
+                </p>
+                <div className="flex gap-3 justify-end">
+                  <button
+                      onClick={() => handleRespondRestart(false)}
+                      className="px-4 py-2 rounded-md font-semibold bg-gray-300 dark:bg-gray-700 hover:bg-gray-400 dark:hover:bg-gray-600 transition"
+                  >
+                    Decline
+                  </button>
+                  <button
+                      onClick={() => handleRespondRestart(true)}
+                      className="px-4 py-2 rounded-md font-semibold bg-[#EF7C00] text-white hover:bg-[#D66D00] transition"
+                  >
+                    Accept Restart
+                  </button>
+                </div>
+              </div>
+            </div>
+        )}
       </div>
     </div>
   );
+}
+
+function buildCommunicationStreamUrl(baseUrl, roomId, playerId, token) {
+  try {
+    const scheme = baseUrl.startsWith("https") ? "wss" : "ws";
+    const normalizedBase = baseUrl.replace(/^https?/, scheme);
+    const url = new URL("/api/communication/stream", normalizedBase.endsWith("/") ? normalizedBase : `${normalizedBase}/`);
+    url.searchParams.set("roomId", String(roomId));
+    url.searchParams.set("playerId", String(playerId));
+    if (token) {
+      url.searchParams.set("token", token);
+    }
+    return url.toString();
+  } catch (error) {
+    console.warn("Failed to build communication WebSocket URL", error);
+    return undefined;
+  }
 }

@@ -1,21 +1,29 @@
 import React, { useState, useEffect } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { toast } from "react-toastify";
+import { isAuthenticated, logout as performLogout } from "../utils/auth";
+import { addAuthChangeListener } from "../utils/authState";
 
 export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [isLoggedIn, setIsLoggedIn] = useState(
-    localStorage.getItem("loggedIn") === "1"
-  );
+  const [isLoggedIn, setIsLoggedIn] = useState(isAuthenticated());
   const location = useLocation();
   const navigate = useNavigate();
   const isHome = location.pathname === "/";
 
   useEffect(() => {
-    // Update login status dynamically when localStorage changes
-    const handleStorageChange = () =>
-      setIsLoggedIn(localStorage.getItem("loggedIn") === "1");
+    const handleAuthToggle = (state) => setIsLoggedIn(state);
+    const unsubscribe = addAuthChangeListener(() =>
+      handleAuthToggle(isAuthenticated())
+    );
+
+    const handleStorageChange = () => handleAuthToggle(isAuthenticated());
     window.addEventListener("storage", handleStorageChange);
-    return () => window.removeEventListener("storage", handleStorageChange);
+
+    return () => {
+      unsubscribe();
+      window.removeEventListener("storage", handleStorageChange);
+    };
   }, []);
 
   const navItems = [
@@ -25,14 +33,19 @@ export default function Navbar() {
     { name: "Profile", path: "/profile" },
   ];
 
-  const handleLoginClick = () => {
-    if (isLoggedIn) {
-      localStorage.removeItem("loggedIn");
-      setIsLoggedIn(false);
-      alert("You have been logged out.");
-      navigate("/");
-    } else {
+  const handleLoginClick = async () => {
+    if (!isLoggedIn) {
       navigate("/login");
+      return;
+    }
+
+    try {
+      await performLogout();
+      setIsLoggedIn(false);
+      toast.success("You have been logged out successfully.");
+      navigate("/");
+    } catch (error) {
+      toast.error(error?.message || "Failed to log out. Please try again.");
     }
   };
 
@@ -168,7 +181,7 @@ export default function Navbar() {
             </li>
           ))}
 
-          {/* ✅ Always Visible Mobile Login/Logout */}
+          {/* Always Visible Mobile Login/Logout */}
           <li className="pt-2">
             <button
               onClick={() => {
