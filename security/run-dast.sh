@@ -15,7 +15,8 @@ echo "🔍 Running OWASP ZAP baseline scan against ${TARGET_URL}"
 echo "📄 Report will be saved to ${REPORT_FILE}"
 
 docker run --rm \
-  -u "$(id -u):$(id -g)" \
+  -e HOME=/zap/wrk \
+  -w /zap/wrk \
   -v "${OUTPUT_DIR}:/zap/wrk" \
   ghcr.io/zaproxy/zaproxy:stable \
   zap-baseline.py \
