@@ -504,4 +504,53 @@ describe("communicationChannel", () => {
     }
     intervalSpy.mockRestore();
   });
+
+  test("falls back when WebSocket closes before opening", async () => {
+    // Ensure no BroadcastChannel so we use in-memory fallback
+    const hadGlobalBC = Object.prototype.hasOwnProperty.call(global, "BroadcastChannel");
+    const originalGlobalBC = global.BroadcastChannel;
+    if (hadGlobalBC) {
+      delete global.BroadcastChannel;
+    }
+
+    const events = [];
+
+    function ClosingSocket() {
+      this.readyState = 0; // CONNECTING
+      setTimeout(() => {
+        if (this.onclose) this.onclose({ code: 1006 });
+      }, 0);
+    }
+    ClosingSocket.OPEN = 1;
+    ClosingSocket.CONNECTING = 0;
+    ClosingSocket.prototype.send = function() {};
+    ClosingSocket.prototype.close = function() {
+      if (this.onclose) this.onclose({ code: 1000 });
+    };
+
+    const originalWebSocket = global.WebSocket;
+    global.WebSocket = ClosingSocket;
+
+    const channel = createCommunicationChannel({
+      roomId: "room-fb",
+      playerId: "me",
+      onEvent: (evt) => events.push(evt),
+      wsUrl: "ws://example.com/api/communication/stream?roomId=room-fb&playerId=me",
+      heartbeatMs: 0,
+    });
+
+    // wait for onclose to trigger and fallback to attach
+    await new Promise((r) => setTimeout(r, 5));
+
+    channel.sendChat("Ping after close");
+    await new Promise((r) => setTimeout(r, 5));
+
+    expect(events.some((e) => e.type === "chat" && e.payload?.message === "Ping after close")).toBe(true);
+
+    channel.close();
+    global.WebSocket = originalWebSocket;
+    if (hadGlobalBC) {
+      global.BroadcastChannel = originalGlobalBC;
+    }
+  });
 });

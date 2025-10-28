@@ -40,7 +40,7 @@ const FALLBACK_TRANSPORT = () => {
   };
 };
 
-function createWebSocketTransport(wsUrl) {
+function createWebSocketTransport(wsUrl, opts = {}) {
   if (typeof WebSocket === "undefined" || !wsUrl) {
     return null;
   }
@@ -50,6 +50,9 @@ function createWebSocketTransport(wsUrl) {
     socket = new WebSocket(wsUrl);
   } catch (error) {
     console.error("[Communication] Failed to open WebSocket", error);
+    if (opts.onFatal) {
+      try { opts.onFatal(error); } catch (_) {}
+    }
     return null;
   }
 
@@ -61,6 +64,9 @@ function createWebSocketTransport(wsUrl) {
     isOpen = true;
     while (pendingQueue.length) {
       socket.send(pendingQueue.shift());
+    }
+    if (opts.onOpen) {
+      try { opts.onOpen(); } catch (_) {}
     }
   };
 
@@ -78,12 +84,20 @@ function createWebSocketTransport(wsUrl) {
 
   socket.onerror = (error) => {
     console.error("[Communication] WebSocket error", error);
+    // If we have not opened yet, treat as fatal and allow fallback
+    if (!isOpen && opts.onFatal) {
+      try { opts.onFatal(error); } catch (_) {}
+    }
   };
 
   socket.onclose = () => {
     isOpen = false;
     listeners.clear();
     pendingQueue.length = 0;
+    // Trigger fallback on close
+    if (opts.onClose) {
+      try { opts.onClose(); } catch (_) {}
+    }
   };
 
   return {
@@ -127,8 +141,8 @@ function createBroadcastTransport(roomId) {
 }
 
 function defaultTransportFactory(roomId, options = {}) {
-  const { wsUrl } = options;
-  const wsTransport = createWebSocketTransport(wsUrl);
+  const { wsUrl, wsCallbacks } = options;
+  const wsTransport = createWebSocketTransport(wsUrl, wsCallbacks);
   if (wsTransport) {
     return wsTransport;
   }
@@ -184,10 +198,38 @@ export function createCommunicationChannel(options) {
   }
 
   const channelName = `${CHANNEL_PREFIX}${roomId}`;
-  const transportOptions = { wsUrl };
-  const transport = transportFactory(channelName, transportOptions) || FALLBACK_TRANSPORT();
   let closed = false;
   let heartbeatTimer = null;
+  let transport = null;
+
+  const attachTransport = (t) => {
+    if (!t) return;
+    t.addEventListener?.("message", handleMessage);
+    transport = t;
+  };
+
+  const detachTransport = () => {
+    if (!transport) return;
+    transport.removeEventListener?.("message", handleMessage);
+    transport.close?.();
+    transport = null;
+  };
+
+  const fallbackToLocal = () => {
+    if (closed) return;
+    // Switch to BroadcastChannel if available, otherwise in-memory fallback
+    const bc = createBroadcastTransport(channelName) || FALLBACK_TRANSPORT();
+    if (transport === bc) return;
+    detachTransport();
+    attachTransport(bc);
+  };
+
+  // Build initial transport with WS preference
+  const initial = transportFactory(channelName, { wsUrl, wsCallbacks: { onFatal: fallbackToLocal, onClose: fallbackToLocal } })
+    || createWebSocketTransport(wsUrl, { onFatal: fallbackToLocal, onClose: fallbackToLocal })
+    || createBroadcastTransport(channelName)
+    || FALLBACK_TRANSPORT();
+  // handler defined below; attach after definition
 
   const emit = (event) => {
     if (typeof onEvent === "function") {
@@ -219,7 +261,7 @@ export function createCommunicationChannel(options) {
     });
   };
 
-  transport.addEventListener?.("message", handleMessage);
+  attachTransport(initial);
 
   const startHeartbeat = () => {
     if (heartbeatTimer || heartbeatMs <= 0) return;
@@ -256,8 +298,7 @@ export function createCommunicationChannel(options) {
       if (closed) return;
       stopHeartbeat();
       send("bye", { playerId });
-      transport.removeEventListener?.("message", handleMessage);
-      transport.close?.();
+      detachTransport();
       closed = true;
     },
     getTransport() {
