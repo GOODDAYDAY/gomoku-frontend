@@ -76,7 +76,12 @@ function createWebSocketTransport(wsUrl, opts = {}) {
     listeners.forEach((cb) => cb({ data: payload }));
   };
 
-  socket.onerror = () => {};
+  socket.onerror = () => {
+    // Before opening, treat errors as fatal and trigger fallback via onClose callback
+    if (!isOpen && opts.onClose) {
+      try { opts.onClose(); } catch (_) {}
+    }
+  };
 
   socket.onclose = () => {
     isOpen = false;
