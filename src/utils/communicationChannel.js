@@ -219,7 +219,6 @@ export function createCommunicationChannel(options) {
     if (closed) return;
     // Switch to BroadcastChannel if available, otherwise in-memory fallback
     const bc = createBroadcastTransport(channelName) || FALLBACK_TRANSPORT();
-    if (transport === bc) return;
     detachTransport();
     attachTransport(bc);
   };
