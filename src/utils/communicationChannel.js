@@ -225,7 +225,7 @@ export function createCommunicationChannel(options) {
   };
 
   // Build initial transport with WS preference
-  const initial = transportFactory(channelName, { wsUrl, wsCallbacks: { onFatal: fallbackToLocal, onClose: fallbackToLocal } })
+  const initial = transportFactory(channelName, { wsUrl, wsCallbacks: { onOpen: () => {}, onFatal: fallbackToLocal, onClose: fallbackToLocal } })
     || createWebSocketTransport(wsUrl, { onFatal: fallbackToLocal, onClose: fallbackToLocal })
     || createBroadcastTransport(channelName)
     || FALLBACK_TRANSPORT();
