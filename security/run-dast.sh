@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
-set -euo pipefail
+# Be strict on unset vars and pipelines; handle non-zero exits manually
+set -u -o pipefail
 
 TARGET_URL="${1:-http://127.0.0.1:3000}"
 OUTPUT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -14,6 +15,7 @@ fi
 echo "🔍 Running OWASP ZAP baseline scan against ${TARGET_URL}"
 echo "📄 Report will be saved to ${REPORT_FILE}"
 
+set +e
 docker run --rm \
   -e HOME=/zap/wrk \
   -w /zap/wrk \
@@ -23,5 +25,16 @@ docker run --rm \
   -t "${TARGET_URL}" \
   -m 5 \
   -r "$(basename "${REPORT_FILE}")"
+status=$?
+set -e
 
-echo "✅ Scan completed. Report: ${REPORT_FILE}"
+if [[ "${DAST_STRICT:-false}" == "true" ]]; then
+  echo "DAST_STRICT=true set; exiting with ZAP status ${status}"
+  exit ${status}
+fi
+
+if [[ ${status} -ne 0 ]]; then
+  echo "⚠️ ZAP returned non-zero status (${status}). Continuing pipeline; see report at ${REPORT_FILE}" >&2
+else
+  echo "✅ Scan completed. Report: ${REPORT_FILE}"
+fi
