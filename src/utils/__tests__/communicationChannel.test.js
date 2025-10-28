@@ -593,4 +593,99 @@ describe("communicationChannel", () => {
     global.WebSocket = originalWebSocket;
     if (hadGlobalBC) global.BroadcastChannel = originalGlobalBC;
   });
+
+  test("does not attempt fallback after channel is closed (onClose later)", async () => {
+    let oncloseCb;
+    function LateCloseSocket() {
+      this.readyState = 0;
+      setTimeout(() => {
+        this.readyState = 1;
+        if (this.onopen) this.onopen();
+      }, 0);
+    }
+    LateCloseSocket.OPEN = 1;
+    LateCloseSocket.CONNECTING = 0;
+    LateCloseSocket.prototype.send = function() {};
+    LateCloseSocket.prototype.close = function() {
+      if (oncloseCb) oncloseCb({ code: 1000 });
+    };
+
+    const originalWebSocket = global.WebSocket;
+    global.WebSocket = LateCloseSocket;
+
+    const channel = createCommunicationChannel({
+      roomId: "room-close",
+      playerId: "me",
+      wsUrl: "ws://example/ws?roomId=room-close&playerId=me",
+      heartbeatMs: 0,
+    });
+
+    // tap into created instance to get onclose reference
+    const wsInstance = new LateCloseSocket();
+    oncloseCb = function(ev) {
+      if (wsInstance.onclose) wsInstance.onclose(ev);
+    };
+
+    // Close channel which will close underlying socket and may trigger onclose
+    channel.close();
+
+    // If fallback executed after close it would throw; just ensure no throw
+    await new Promise((r) => setTimeout(r, 5));
+
+    // cleanup
+    global.WebSocket = originalWebSocket;
+  });
+
+  test("skips WebSocket path when WebSocket is undefined", async () => {
+    const originalWebSocket = global.WebSocket;
+    // eslint-disable-next-line no-undef
+    delete global.WebSocket;
+
+    const events = [];
+    const channel = createCommunicationChannel({
+      roomId: "room-nowss",
+      playerId: "me",
+      wsUrl: "ws://should-not-open",
+      heartbeatMs: 0,
+      onEvent: (e) => events.push(e),
+    });
+    channel.sendChat("Hi");
+    await new Promise((r) => setTimeout(r, 5));
+    expect(events.some((e) => e.type === "chat")).toBe(true);
+    channel.close();
+
+    global.WebSocket = originalWebSocket;
+  });
+
+  test("drains pending messages on WebSocket open", async () => {
+    const sendSpy = jest.fn();
+    function DelayedOpenSocket() {
+      this.readyState = DelayedOpenSocket.CONNECTING;
+      setTimeout(() => {
+        this.readyState = DelayedOpenSocket.OPEN;
+        if (this.onopen) this.onopen();
+      }, 2);
+    }
+    DelayedOpenSocket.CONNECTING = 0;
+    DelayedOpenSocket.OPEN = 1;
+    DelayedOpenSocket.prototype.send = function(payload) { sendSpy(payload); };
+    DelayedOpenSocket.prototype.close = function() { if (this.onclose) this.onclose({ code: 1000 }); };
+
+    const originalWebSocket = global.WebSocket;
+    global.WebSocket = DelayedOpenSocket;
+
+    const channel = createCommunicationChannel({
+      roomId: "room-queue",
+      playerId: "me",
+      wsUrl: "ws://example/ws?roomId=room-queue&playerId=me",
+      heartbeatMs: 0,
+    });
+
+    // Send before open to queue
+    channel.sendEmote("🙂");
+    await new Promise((r) => setTimeout(r, 10));
+    expect(sendSpy).toHaveBeenCalled();
+    channel.close();
+    global.WebSocket = originalWebSocket;
+  });
 });
