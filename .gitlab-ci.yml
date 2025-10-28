@@ -1,6 +1,5 @@
 stages:
   - quality
-  - dast
   - test-build-and-push
   - test-deploy
 
@@ -51,7 +50,7 @@ sast:
 
 # Stage: DAST security testing with OWASP ZAP
 dast:
-  stage: dast
+  stage: quality
   image: docker:25.0.3-cli
   services:
     - docker:25.0.3-dind
@@ -61,6 +60,11 @@ dast:
   script:
     - echo "Running OWASP ZAP baseline scan against test environment"
     - mkdir -p security
+    - |
+      echo "Logging into Docker Hub to pull ZAP image"
+      if [ -n "$DOCKERHUB_USERNAME" ] && [ -n "$DOCKERHUB_TOKEN" ]; then
+        echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin || true
+      fi
     - bash security/run-dast.sh "https://test-gomoku.goodyhao.me"
   artifacts:
     when: always

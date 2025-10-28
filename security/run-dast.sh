@@ -17,7 +17,7 @@ echo "📄 Report will be saved to ${REPORT_FILE}"
 docker run --rm \
   -u "$(id -u):$(id -g)" \
   -v "${OUTPUT_DIR}:/zap/wrk" \
-  owasp/zap2docker-stable \
+  ghcr.io/zaproxy/zaproxy:stable \
   zap-baseline.py \
   -t "${TARGET_URL}" \
   -m 5 \
