@@ -553,4 +553,44 @@ describe("communicationChannel", () => {
       global.BroadcastChannel = originalGlobalBC;
     }
   });
+
+  test("falls back when WebSocket errors before opening", async () => {
+    const hadGlobalBC = Object.prototype.hasOwnProperty.call(global, "BroadcastChannel");
+    const originalGlobalBC = global.BroadcastChannel;
+    if (hadGlobalBC) delete global.BroadcastChannel;
+
+    const events = [];
+    function ErroringSocket() {
+      this.readyState = 0; // CONNECTING
+      setTimeout(() => {
+        if (this.onerror) this.onerror(new Error("boom"));
+      }, 0);
+    }
+    ErroringSocket.OPEN = 1;
+    ErroringSocket.CONNECTING = 0;
+    ErroringSocket.prototype.send = function() {};
+    ErroringSocket.prototype.close = function() {
+      if (this.onclose) this.onclose({ code: 1000 });
+    };
+    const originalWebSocket = global.WebSocket;
+    global.WebSocket = ErroringSocket;
+
+    const channel = createCommunicationChannel({
+      roomId: "room-err",
+      playerId: "me",
+      onEvent: (evt) => events.push(evt),
+      wsUrl: "ws://example.com/api/communication/stream?roomId=room-err&playerId=me",
+      heartbeatMs: 0,
+    });
+
+    await new Promise((r) => setTimeout(r, 5));
+    channel.sendChat("Ping after error");
+    await new Promise((r) => setTimeout(r, 5));
+
+    expect(events.some((e) => e.type === "chat" && e.payload?.message === "Ping after error")).toBe(true);
+
+    channel.close();
+    global.WebSocket = originalWebSocket;
+    if (hadGlobalBC) global.BroadcastChannel = originalGlobalBC;
+  });
 });
