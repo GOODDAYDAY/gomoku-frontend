@@ -48,11 +48,8 @@ function createWebSocketTransport(wsUrl, opts = {}) {
   let socket;
   try {
     socket = new WebSocket(wsUrl);
-  } catch (error) {
-    console.error("[Communication] Failed to open WebSocket", error);
-    if (opts.onFatal) {
-      try { opts.onFatal(error); } catch (_) {}
-    }
+  } catch (_error) {
+    // Constructor failed; fall back by returning null.
     return null;
   }
 
@@ -64,9 +61,6 @@ function createWebSocketTransport(wsUrl, opts = {}) {
     isOpen = true;
     while (pendingQueue.length) {
       socket.send(pendingQueue.shift());
-    }
-    if (opts.onOpen) {
-      try { opts.onOpen(); } catch (_) {}
     }
   };
 
@@ -82,13 +76,7 @@ function createWebSocketTransport(wsUrl, opts = {}) {
     listeners.forEach((cb) => cb({ data: payload }));
   };
 
-  socket.onerror = (error) => {
-    console.error("[Communication] WebSocket error", error);
-    // If we have not opened yet, treat as fatal and allow fallback
-    if (!isOpen && opts.onFatal) {
-      try { opts.onFatal(error); } catch (_) {}
-    }
-  };
+  socket.onerror = () => {};
 
   socket.onclose = () => {
     isOpen = false;
@@ -140,19 +128,6 @@ function createBroadcastTransport(roomId) {
   return null;
 }
 
-function defaultTransportFactory(roomId, options = {}) {
-  const { wsUrl, wsCallbacks } = options;
-  const wsTransport = createWebSocketTransport(wsUrl, wsCallbacks);
-  if (wsTransport) {
-    return wsTransport;
-  }
-  const broadcastTransport = createBroadcastTransport(roomId);
-  if (broadcastTransport) {
-    return broadcastTransport;
-  }
-  return FALLBACK_TRANSPORT();
-}
-
 function safeParse(message) {
   if (typeof message === "string") {
     try {
@@ -188,7 +163,7 @@ export function createCommunicationChannel(options) {
     roomId,
     playerId,
     onEvent,
-    transportFactory = defaultTransportFactory,
+    transportFactory,
     heartbeatMs = HEARTBEAT_INTERVAL,
     wsUrl,
   } = options || {};
@@ -202,33 +177,27 @@ export function createCommunicationChannel(options) {
   let heartbeatTimer = null;
   let transport = null;
 
-  const attachTransport = (t) => {
-    if (!t) return;
-    t.addEventListener?.("message", handleMessage);
-    transport = t;
-  };
-
-  const detachTransport = () => {
-    if (!transport) return;
-    transport.removeEventListener?.("message", handleMessage);
-    transport.close?.();
-    transport = null;
-  };
-
   const fallbackToLocal = () => {
     if (closed) return;
     // Switch to BroadcastChannel if available, otherwise in-memory fallback
-    const bc = createBroadcastTransport(channelName) || FALLBACK_TRANSPORT();
-    detachTransport();
-    attachTransport(bc);
+    const next = createBroadcastTransport(channelName) || FALLBACK_TRANSPORT();
+    // swap listeners
+    transport?.removeEventListener?.("message", handleMessage);
+    transport?.close?.();
+    transport = next;
+    transport.addEventListener?.("message", handleMessage);
   };
 
   // Build initial transport with WS preference
-  const initial = transportFactory(channelName, { wsUrl, wsCallbacks: { onOpen: () => {}, onFatal: fallbackToLocal, onClose: fallbackToLocal } })
-    || createWebSocketTransport(wsUrl, { onFatal: fallbackToLocal, onClose: fallbackToLocal })
-    || createBroadcastTransport(channelName)
-    || FALLBACK_TRANSPORT();
-  // handler defined below; attach after definition
+  let initial = null;
+  if (typeof transportFactory === "function") {
+    initial = transportFactory(channelName, { wsUrl, wsCallbacks: { onClose: fallbackToLocal } });
+  }
+  if (!initial) {
+    initial = createWebSocketTransport(wsUrl, { onClose: fallbackToLocal })
+      || createBroadcastTransport(channelName)
+      || FALLBACK_TRANSPORT();
+  }
 
   const emit = (event) => {
     if (typeof onEvent === "function") {
@@ -260,7 +229,8 @@ export function createCommunicationChannel(options) {
     });
   };
 
-  attachTransport(initial);
+  transport = initial;
+  transport.addEventListener?.("message", handleMessage);
 
   const startHeartbeat = () => {
     if (heartbeatTimer || heartbeatMs <= 0) return;
@@ -297,7 +267,8 @@ export function createCommunicationChannel(options) {
       if (closed) return;
       stopHeartbeat();
       send("bye", { playerId });
-      detachTransport();
+      transport?.removeEventListener?.("message", handleMessage);
+      transport?.close?.();
       closed = true;
     },
     getTransport() {
