@@ -34,6 +34,7 @@ export function createRtcChannel(options) {
   let micStream = null;
   let closed = false;
   let remotePlayerId = null;
+  const myId = String(playerId);
 
   const subscribeUrl = buildSubscribeUrl(API_BASE_URL, roomId, playerId, token);
   const es = typeof EventSource !== "undefined" && subscribeUrl ? new EventSource(subscribeUrl, { withCredentials: true }) : null;
@@ -98,24 +99,32 @@ export function createRtcChannel(options) {
 
   const handleSignal = async (msg) => {
     const { type, senderId, payload } = msg;
-    if (String(senderId) === String(playerId)) return;
-    remotePlayerId = String(senderId);
+    if (String(senderId) === myId) return;
     if (type === "offer") {
+      remotePlayerId = String(senderId);
       await pc.setRemoteDescription(payload);
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
       await postSignal("answer", pc.localDescription, senderId);
     } else if (type === "answer") {
+      remotePlayerId = String(senderId);
       await pc.setRemoteDescription(payload);
     } else if (type === "candidate") {
       try { await pc.addIceCandidate(payload); } catch (_e) {}
     } else if (type === "presence") {
       if (payload?.action === "join" && !remotePlayerId) {
         remotePlayerId = String(senderId);
+        await createOfferIfNeeded();
       }
       if (typeof onPresence === "function") onPresence(payload);
     } else if (type === "welcome") {
-      // nothing needed here beyond knowing participants
+      // When joining second, pick an existing participant as remote and start negotiation
+      const participants = Array.isArray(payload?.participants) ? payload.participants.map((p) => String(p)) : [];
+      const candidate = participants.find((p) => p && p !== myId);
+      if (candidate && !remotePlayerId) {
+        remotePlayerId = candidate;
+        await createOfferIfNeeded();
+      }
     }
   };
 
