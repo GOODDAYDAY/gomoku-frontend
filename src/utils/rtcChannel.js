@@ -29,6 +29,18 @@ export function createRtcChannel(options) {
   const pc = new RTCPeerConnection({
     iceServers: [{ urls: ["stun:stun.l.google.com:19302"] }],
   });
+  let iceConfigLoaded = false;
+  const loadIceConfig = async () => {
+    try {
+      const res = await api.get(`/api/gomoku/rtc/ice-config?playerId=${encodeURIComponent(String(playerId))}`);
+      const iceServers = res?.data?.iceServers || res?.iceServers || [];
+      if (Array.isArray(iceServers) && iceServers.length) {
+        pc.setConfiguration({ iceServers });
+        iceConfigLoaded = true;
+      }
+    } catch (_e) {}
+  };
+  const iceConfigPromise = loadIceConfig();
 
   let chatChannel = null;
   let micStream = null;
@@ -37,7 +49,23 @@ export function createRtcChannel(options) {
   const myId = String(playerId);
 
   const subscribeUrl = buildSubscribeUrl(API_BASE_URL, roomId, playerId, token);
-  const es = typeof EventSource !== "undefined" && subscribeUrl ? new EventSource(subscribeUrl, { withCredentials: true }) : null;
+  let es = null;
+  let esBackoff = 1000;
+  const connectEventSource = () => {
+    if (!subscribeUrl || typeof EventSource === "undefined") return;
+    es = new EventSource(subscribeUrl, { withCredentials: true });
+    es.addEventListener("signal", (ev) => {
+      try { handleSignal(JSON.parse(ev.data)); } catch (_e) {}
+    });
+    es.onerror = () => {
+      try { es?.close(); } catch (_) {}
+      if (!closed) {
+        const wait = esBackoff; esBackoff = Math.min(esBackoff * 2, 10000);
+        setTimeout(connectEventSource, wait);
+      }
+    };
+  };
+  connectEventSource();
 
   const postSignal = async (type, payload, targetId) => {
     try {
@@ -128,19 +156,28 @@ export function createRtcChannel(options) {
     }
   };
 
-  if (es) {
-    es.addEventListener("signal", (ev) => {
-      try { handleSignal(JSON.parse(ev.data)); } catch (_e) {}
-    });
-  }
+  // listeners wired by connectEventSource
 
   const createOfferIfNeeded = async () => {
     if (!remotePlayerId) return; // wait until we know who to call
+    await iceConfigPromise; // ensure ICE config before initial offer
     if (pc.signalingState === "stable" && (!pc.localDescription || pc.localDescription.type !== "offer")) {
       ensureChat();
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       await postSignal("offer", pc.localDescription, remotePlayerId);
+    }
+  };
+
+  pc.oniceconnectionstatechange = async () => {
+    const state = pc.iceConnectionState;
+    if (state === "failed" || state === "disconnected") {
+      try {
+        await iceConfigPromise;
+        const offer = await pc.createOffer({ iceRestart: true });
+        await pc.setLocalDescription(offer);
+        await postSignal("offer", pc.localDescription, remotePlayerId);
+      } catch (_e) {}
     }
   };
 
