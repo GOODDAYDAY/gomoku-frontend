@@ -118,8 +118,16 @@ deploy-swarm:
     # Deploy or update Stack
     - VERSION=test docker stack deploy -c docker-swarm-test.yml ${STACK_NAME}
 
-    # Wait for service to start
-    - sleep 10
+    # Wait for service to reach Running (faster than fixed sleep)
+    - |
+      echo "Waiting for ${STACK_NAME}_gomoku-frontend to reach Running..."
+      for i in {1..30}; do
+        state=$(docker service ps ${STACK_NAME}_gomoku-frontend --format '{{.CurrentState}}' | head -n1 || true)
+        echo "Attempt ${i}: state=${state}"
+        if echo "$state" | grep -q "Running"; then
+          echo "Service is Running"; break; fi
+        sleep 2
+      done
 
     # Check service status
     - echo ""
