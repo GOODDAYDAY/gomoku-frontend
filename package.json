@@ -88,3 +88,4 @@
     "tailwindcss": "^3.4.10"
   }
 }
+    "livekit-client": "^2.4.4",

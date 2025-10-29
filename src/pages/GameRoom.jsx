@@ -20,6 +20,7 @@ import {gameApi, lobbyApi, rankingApi, userApi} from "../api";
 import {getAuthData, isAuthenticated} from "../utils/auth";
 import {BOARD_DEFAULT_SIZE, findWinningSequence, mapBoardSnapshot,} from "../utils/board";
 import createRtcChannel from "../utils/rtcChannel";
+import createLivekitVoice from "../utils/voice/livekitClient";
 
 const POLL_INTERVAL_MS = 500;
 
@@ -129,6 +130,7 @@ export default function GameRoom() {
   const navigate = useNavigate();
   const params = useParams();
   const locationState = useMemo(() => location.state || {}, [location.state]);
+  const useLiveKitFlag = useMemo(() => String(process.env.REACT_APP_USE_LIVEKIT || "").toLowerCase() === "true", []);
 
   // Get roomId from URL params (/room/:roomId) or from location state
   // Use string format to avoid precision loss for large numbers
@@ -171,6 +173,8 @@ export default function GameRoom() {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [emote, setEmote] = useState(null);
+  const [voiceConnected, setVoiceConnected] = useState(false);
+  const [micEnabled, setMicEnabled] = useState(false);
 
   const [readying, setReadying] = useState(false);
   const [surrendering, setSurrendering] = useState(false);
@@ -605,30 +609,66 @@ export default function GameRoom() {
       return undefined;
     }
     const { token } = getAuthData() || {};
-    const rtc = createRtcChannel({
-      roomId,
-      playerId,
-      token,
-      onChat: ({ senderId, message, sentAt }) => {
-        const isSelf = String(senderId) === String(playerId);
-        appendMessage({
-          id: `chat:${senderId}:${sentAt}`,
-          senderId,
-          senderLabel: isSelf ? "You" : `Player ${senderId}`,
-          text: message || "",
-          type: "chat",
-          sentAt,
-          isSelf,
-        });
-      },
-      onEmote: (emote) => showEmote(emote),
-      onPresence: () => {},
-      onRemoteAudio: (stream) => playRemoteStream(stream),
-    });
-    rtcRef.current = rtc;
+    const useLiveKit = String(process.env.REACT_APP_USE_LIVEKIT || "").toLowerCase() === "true";
+
+    let controller = null;
+    if (useLiveKit) {
+      const lk = createLivekitVoice({
+        roomId,
+        playerId,
+        onConnected: () => setVoiceConnected(true),
+        onDisconnected: () => { setVoiceConnected(false); setMicEnabled(false); },
+        onMicChanged: (on) => setMicEnabled(!!on),
+        onChat: ({ senderId, message, sentAt }) => {
+          const isSelf = String(senderId) === String(playerId);
+          appendMessage({
+            id: `chat:${senderId}:${sentAt}`,
+            senderId,
+            senderLabel: isSelf ? "You" : `Player ${senderId}`,
+            text: message || "",
+            type: "chat",
+            sentAt,
+            isSelf,
+          });
+        },
+        onEmote: (em) => showEmote(em),
+      });
+      lk.connect().catch(() => {});
+      controller = {
+        async setMic(on) { try { await lk.setMic(on); } catch (_) {} },
+        async sendChat(message) { try { await lk.sendChat(message); } catch (_) {} },
+        async sendEmote(em) { try { await lk.sendEmote(em); } catch (_) {} },
+        close() { try { lk.disconnect(); } catch (_) {} },
+      };
+    } else {
+      const rtc = createRtcChannel({
+        roomId,
+        playerId,
+        token,
+        onChat: ({ senderId, message, sentAt }) => {
+          const isSelf = String(senderId) === String(playerId);
+          appendMessage({
+            id: `chat:${senderId}:${sentAt}`,
+            senderId,
+            senderLabel: isSelf ? "You" : `Player ${senderId}`,
+            text: message || "",
+            type: "chat",
+            sentAt,
+            isSelf,
+          });
+        },
+        onEmote: (emote) => showEmote(emote),
+        onPresence: () => {},
+        onRemoteAudio: (stream) => playRemoteStream(stream),
+      });
+      controller = rtc;
+    }
+    rtcRef.current = controller;
     return () => {
-      rtc.close();
+      try { controller?.close(); } catch (_) {}
       rtcRef.current = null;
+      setVoiceConnected(false);
+      setMicEnabled(false);
     };
   }, [appendMessage, playerId, roomId, showEmote, playRemoteStream]);
 
@@ -1071,6 +1111,11 @@ export default function GameRoom() {
             >
               {micOn ? <Mic size={18} /> : <MicOff size={18} />}
             </button>
+            {useLiveKitFlag && (
+              <span className="text-xs sm:text-sm px-2 py-1 rounded bg-gray-200 dark:bg-gray-700">
+                Voice: {voiceConnected ? "Connected" : "Connecting"} {micEnabled ? "(Mic On)" : "(Mic Off)"}
+              </span>
+            )}
 
             <button
               onClick={() => setIsMuted(!isMuted)}
