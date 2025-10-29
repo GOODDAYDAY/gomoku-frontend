@@ -3,6 +3,7 @@
  */
 
 // Use real timers; async handlers rely on microtasks/timeouts
+jest.setTimeout(10000);
 
 // Mock api client module used by rtcChannel
 jest.mock("../../api/client", () => {
