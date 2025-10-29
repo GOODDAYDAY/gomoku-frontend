@@ -81,6 +81,7 @@ build-and-push:
     - echo "========================================="
     - echo "Step 1/4:Build frontend application"
     - echo "========================================="
+    - export REACT_APP_USE_LIVEKIT=true
     - npm install
     - CI=false npm run build:test
     - echo "✓ Frontend build complete, static files in build/ directory"
