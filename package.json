@@ -22,7 +22,8 @@
     "workbox-core": "^7.3.0",
     "workbox-precaching": "^7.3.0",
     "workbox-routing": "^7.3.0",
-    "workbox-strategies": "^7.3.0"
+    "workbox-strategies": "^7.3.0",
+    "livekit-client": "^2.4.4"
   },
   "scripts": {
     "start": "react-scripts start",
@@ -94,4 +95,3 @@
     "tailwindcss": "^3.4.10"
   }
 }
-    "livekit-client": "^2.4.4",
