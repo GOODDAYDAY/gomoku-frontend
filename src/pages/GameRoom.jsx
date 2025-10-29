@@ -19,8 +19,7 @@ import {
 import {gameApi, lobbyApi, rankingApi, userApi} from "../api";
 import {getAuthData, isAuthenticated} from "../utils/auth";
 import {BOARD_DEFAULT_SIZE, findWinningSequence, mapBoardSnapshot,} from "../utils/board";
-import createCommunicationChannel from "../utils/communicationChannel";
-import {API_BASE_URL} from "../api/client";
+import createRtcChannel from "../utils/rtcChannel";
 
 const POLL_INTERVAL_MS = 500;
 
@@ -186,6 +185,7 @@ export default function GameRoom() {
   const pollCallbackRef = useRef(() => {});
   const lastOutcomeRef = useRef(null);
   const communicationRef = useRef(null);
+  const rtcRef = useRef(null);
   const processedMessageIdsRef = useRef(new Set());
   const emoteTimeoutRef = useRef(null);
   const mediaRecorderRef = useRef(null);
@@ -591,109 +591,46 @@ export default function GameRoom() {
     });
   }, []);
 
-  const decodeVoiceChunk = (payload) => {
-    if (!payload?.data) return null;
+  const playRemoteStream = useCallback((stream) => {
     try {
-      const binaryString =
-        typeof atob === "function"
-          ? atob(payload.data)
-          : Buffer.from(payload.data, "base64").toString("binary");
-      const len = binaryString.length;
-      const bytes = new Uint8Array(len);
-      for (let i = 0; i < len; i += 1) {
-        bytes[i] = binaryString.charCodeAt(i);
-      }
-      return new Blob([bytes], { type: payload.mimeType || "audio/webm" });
-    } catch (error) {
-      console.warn("Failed to decode voice payload", error);
-      return null;
-    }
-  };
-
-  const playVoiceChunk = useCallback(
-    (payload, senderId) => {
-      const blob = decodeVoiceChunk(payload);
-      if (!blob) return;
-      const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
+      const audio = new Audio();
+      audio.srcObject = stream;
+      audio.autoplay = true;
       audio.play().catch(() => {});
-      const revoke = () => URL.revokeObjectURL(url);
-      audio.addEventListener("ended", revoke, { once: true });
-      setTimeout(revoke, 8000);
-      appendMessage({
-        id: `voice:${senderId}:${Date.now()}`,
-        senderId,
-        senderLabel: String(senderId) === String(playerId) ? "You" : `Player ${senderId}`,
-        text: "[Voice message]",
-        type: "voice",
-        sentAt: Date.now(),
-        isSelf: String(senderId) === String(playerId),
-      });
-    },
-    [appendMessage, playerId]
-  );
+    } catch (_e) {}
+  }, []);
 
   useEffect(() => {
     if (!roomId || !playerId) {
       return undefined;
     }
     const { token } = getAuthData() || {};
-    const wsUrl = buildCommunicationStreamUrl(API_BASE_URL, roomId, playerId, token);
-    const channel = createCommunicationChannel({
+    const rtc = createRtcChannel({
       roomId,
       playerId,
-      onEvent: (event) => {
-        if (!event) return;
-        switch (event.type) {
-          case "chat": {
-            const isSelf = String(event.senderId) === String(playerId);
-            appendMessage({
-              id: `chat:${event.senderId}:${event.sentAt}`,
-              senderId: event.senderId,
-              senderLabel: isSelf ? "You" : `Player ${event.senderId}`,
-              text: event.payload?.message || "",
-              type: "chat",
-              sentAt: event.sentAt,
-              isSelf,
-            });
-            break;
-          }
-          case "emote":
-            showEmote(event.payload?.emote);
-            break;
-          case "voice":
-            playVoiceChunk(event.payload, event.senderId);
-            break;
-          case "hello":
-            if (event.senderId && String(event.senderId) !== String(playerId)) {
-              setKnownPlayers((prev) => {
-                const id = String(event.senderId);
-                if (prev.includes(id)) {
-                  return prev;
-                }
-                return [...prev, id];
-              });
-            }
-            break;
-          case "bye":
-            if (event.senderId) {
-              setKnownPlayers((prev) =>
-                prev.filter((id) => String(id) !== String(event.senderId))
-              );
-            }
-            break;
-          default:
-            break;
-        }
+      token,
+      onChat: ({ senderId, message, sentAt }) => {
+        const isSelf = String(senderId) === String(playerId);
+        appendMessage({
+          id: `chat:${senderId}:${sentAt}`,
+          senderId,
+          senderLabel: isSelf ? "You" : `Player ${senderId}`,
+          text: message || "",
+          type: "chat",
+          sentAt,
+          isSelf,
+        });
       },
-      wsUrl,
+      onEmote: (emote) => showEmote(emote),
+      onPresence: () => {},
+      onRemoteAudio: (stream) => playRemoteStream(stream),
     });
-    communicationRef.current = channel;
+    rtcRef.current = rtc;
     return () => {
-      channel.close();
-      communicationRef.current = null;
+      rtc.close();
+      rtcRef.current = null;
     };
-  }, [appendMessage, playVoiceChunk, playerId, roomId, showEmote]);
+  }, [appendMessage, playerId, roomId, showEmote, playRemoteStream]);
 
   useEffect(() => {
     if (winnerCode == null || winnerCode < 0) {
@@ -929,84 +866,12 @@ export default function GameRoom() {
   };
 
   const stopVoiceTransmission = useCallback(() => {
-    if (mediaRecorderRef.current) {
-      const recorder = mediaRecorderRef.current;
-      recorder.ondataavailable = null;
-      if (recorder.state !== "inactive") {
-        recorder.stop();
-      }
-      mediaRecorderRef.current = null;
-    }
-    if (voiceStreamRef.current) {
-      voiceStreamRef.current.getTracks().forEach((track) => track.stop());
-      voiceStreamRef.current = null;
-    }
+    if (rtcRef.current) rtcRef.current.setMic(false);
     if (micOn) {
       setMicOn(false);
       toast.info("Voice channel disabled.");
     }
   }, [micOn]);
-
-  const sendVoiceBlob = useCallback(
-    async (blob) => {
-      if (!blob || !blob.size) return;
-      const arrayBuffer = await blob.arrayBuffer();
-      const bytes = new Uint8Array(arrayBuffer);
-      let binary = "";
-      for (let i = 0; i < bytes.byteLength; i += 1) {
-        binary += String.fromCharCode(bytes[i]);
-      }
-      const base64 = btoa(binary);
-      communicationRef.current?.sendVoiceChunk({
-        mimeType: blob.type || "audio/webm",
-        data: base64,
-      });
-    },
-    []
-  );
-
-  const startVoiceTransmission = useCallback(async () => {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      toast.error("Voice chat is not supported in this browser.");
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      voiceStreamRef.current = stream;
-      const recorder = new MediaRecorder(stream, {
-        mimeType:
-          MediaRecorder.isTypeSupported("audio/webm")
-            ? "audio/webm"
-            : undefined,
-      });
-      mediaRecorderRef.current = recorder;
-      recorder.ondataavailable = async (event) => {
-        if (event.data && event.data.size > 0) {
-          await sendVoiceBlob(event.data);
-        }
-      };
-      recorder.onerror = (err) => {
-        console.warn("MediaRecorder error", err);
-        toast.error("Voice channel encountered an error.");
-        stopVoiceTransmission();
-      };
-      recorder.start(1500);
-      setMicOn(true);
-      toast.success("Voice channel enabled.");
-    } catch (error) {
-      console.warn("Unable to access microphone", error);
-      toast.error("Unable to access microphone.");
-      stopVoiceTransmission();
-    }
-  }, [sendVoiceBlob, stopVoiceTransmission]);
-
-  const toggleVoice = () => {
-    if (micOn) {
-      stopVoiceTransmission();
-    } else {
-      startVoiceTransmission();
-    }
-  };
 
   const handleRestartGame = async () => {
     if (!roomId || !playerId || gameStatus !== "FINISHED") {
@@ -1036,7 +901,7 @@ export default function GameRoom() {
     } catch (err) {
       console.warn("Failed to leave room gracefully:", err);
     } finally {
-      stopVoiceTransmission();
+      if (rtcRef.current) rtcRef.current.setMic(false);
       navigate("/");
     }
   };
@@ -1047,8 +912,8 @@ export default function GameRoom() {
     if (!trimmed) {
       return;
     }
-    if (communicationRef.current) {
-      communicationRef.current.sendChat(trimmed);
+    if (rtcRef.current) {
+      rtcRef.current.sendChat(trimmed);
     } else {
       appendMessage({
         id: `local:${playerId}:${Date.now()}`,
@@ -1066,7 +931,7 @@ export default function GameRoom() {
   const sendEmote = (emoji) => {
     if (!emoji) return;
     showEmote(emoji);
-    communicationRef.current?.sendEmote(emoji);
+    rtcRef.current?.sendEmote(emoji);
   };
 
   const INTERSECTIONS = boardSize;
@@ -1077,9 +942,9 @@ export default function GameRoom() {
 
   useEffect(() => {
     return () => {
-      stopVoiceTransmission();
+      if (rtcRef.current) rtcRef.current.setMic(false);
     };
-  }, [stopVoiceTransmission]);
+  }, []);
 
   return (
     <div className="relative min-h-screen w-full bg-[#F1F1F1] dark:bg-[#0D1B2A] text-gray-900 dark:text-gray-100 overflow-hidden">
@@ -1188,7 +1053,17 @@ export default function GameRoom() {
         <div className="sticky top-0 z-20 w-full bg-white/80 dark:bg-[#0F2538]/80 backdrop-blur rounded-b-xl shadow-sm p-3 flex flex-wrap justify-center items-center gap-3 sm:gap-4">
           <div className="flex items-center gap-2 sm:gap-3">
             <button
-              onClick={toggleVoice}
+              onClick={() => {
+                if (micOn) {
+                  rtcRef.current?.setMic(false);
+                  setMicOn(false);
+                  toast.info("Voice channel disabled.");
+                } else {
+                  rtcRef.current?.setMic(true);
+                  setMicOn(true);
+                  toast.success("Voice channel enabled.");
+                }
+              }}
               className={`p-2 sm:p-2.5 rounded-full transition ${
                 micOn ? "bg-[#EF7C00] text-white" : "bg-gray-300 dark:bg-gray-700"
               }`}
@@ -1612,19 +1487,4 @@ export default function GameRoom() {
   );
 }
 
-function buildCommunicationStreamUrl(baseUrl, roomId, playerId, token) {
-  try {
-    const scheme = baseUrl.startsWith("https") ? "wss" : "ws";
-    const normalizedBase = baseUrl.replace(/^https?/, scheme);
-    const url = new URL("/api/communication/stream", normalizedBase.endsWith("/") ? normalizedBase : `${normalizedBase}/`);
-    url.searchParams.set("roomId", String(roomId));
-    url.searchParams.set("playerId", String(playerId));
-    if (token) {
-      url.searchParams.set("token", token);
-    }
-    return url.toString();
-  } catch (error) {
-    console.warn("Failed to build communication WebSocket URL", error);
-    return undefined;
-  }
-}
+// (legacy communication builder removed)

@@ -1,10 +1,9 @@
 import { api } from "./client";
 
 const COMM_ENDPOINTS = [
-  "/api/communication",
-  "/api/gomoku/communication",
-  "/api/user/communication",
-  "/api/user/api/communication",
+  "/api/rtc",            // new RTC endpoints (preferred)
+  "/api/gomoku/rtc",     // direct to gomoku service (fallback)
+  "/api/communication",  // legacy path (fallback)
 ];
 
 async function get(pathSuffix) {
