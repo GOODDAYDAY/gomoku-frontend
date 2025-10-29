@@ -72,13 +72,15 @@ class FakeEventSource {
 beforeAll(() => {
   global.RTCPeerConnection = FakeRTCPeerConnection;
   global.EventSource = FakeEventSource;
+});
+
+beforeEach(() => {
   const track = { stop: jest.fn() };
   const stream = { getTracks: () => [track] };
   global.__testTrack = track;
-  global.navigator = {
-    mediaDevices: {
-      getUserMedia: jest.fn(async () => stream),
-    },
+  if (!global.navigator) global.navigator = {};
+  global.navigator.mediaDevices = {
+    getUserMedia: jest.fn(async () => stream),
   };
 });
 
@@ -134,8 +136,8 @@ describe("rtcChannel", () => {
     const es = FakeEventSource.instances.at(-1);
     // Simulate incoming offer from other peer
     es.dispatch("signal", { type: "offer", senderId: "other", payload: { type: "offer", sdp: "sdp" } });
-    // allow promises to resolve
-    await Promise.resolve();
+    // allow async handlers to resolve
+    await new Promise((r) => setTimeout(r, 0));
     expect(pc.setRemoteDescription).toHaveBeenCalled();
     expect(pc.createAnswer).toHaveBeenCalled();
     expect(pc.setLocalDescription).toHaveBeenCalled();
@@ -150,15 +152,15 @@ describe("rtcChannel", () => {
     const es = FakeEventSource.instances.at(-1);
     // Answer from other peer
     es.dispatch("signal", { type: "answer", senderId: "other", payload: { type: "answer", sdp: "asdp" } });
-    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 0));
     expect(pc.setRemoteDescription).toHaveBeenCalled();
     // Candidate from other peer
     es.dispatch("signal", { type: "candidate", senderId: "other", payload: { candidate: "cand" } });
-    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 0));
     expect(pc.addIceCandidate).toHaveBeenCalled();
     // Local ICE candidate event
     pc.onicecandidate({ candidate: { candidate: "lcand" } });
-    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 0));
     expect(api.post).toHaveBeenCalledWith("/api/gomoku/rtc/signal", expect.objectContaining({ type: "candidate" }));
   });
 

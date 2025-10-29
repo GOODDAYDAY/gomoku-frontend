@@ -174,8 +174,10 @@ export function createRtcChannel(options) {
         micStream.getTracks().forEach((t) => t.stop());
         micStream = null;
       }
-      // best-effort leave notification
-      api.post("/api/gomoku/rtc/signal/leave", null, { method: "DELETE" }).catch(() => {})
+      // best-effort leave notification (fire-and-forget)
+      Promise.resolve(
+        api.post("/api/gomoku/rtc/signal/leave", null, { method: "DELETE" })
+      ).catch(() => {})
     },
   };
 }
