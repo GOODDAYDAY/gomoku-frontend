@@ -21,6 +21,7 @@ import Signup from "./pages/Signup";
 import ResetPassword from "./pages/ResetPassword";
 import Credits from "./pages/Credits";
 import NotFound from "./pages/NotFound";
+import Practice from "./pages/Practice";
 import PublicProfile from "./pages/PublicProfile";
 
 export default function App() {
@@ -181,6 +182,14 @@ function AppContent() {
                     element={
                       <PageTransition>
                         <Credits />
+                      </PageTransition>
+                    }
+                  />
+                  <Route
+                    path="/practice"
+                    element={
+                      <PageTransition>
+                        <Practice />
                       </PageTransition>
                     }
                   />
