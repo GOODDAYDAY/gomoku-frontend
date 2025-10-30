@@ -29,6 +29,7 @@ export default function Practice() {
   const historyRef = useRef([]); // {row,col,color}
   const [hoverCell, setHoverCell] = useState(null); // [row, col]
   const [showTutorial, setShowTutorial] = useState(false);
+  const [lastAiMove, setLastAiMove] = useState(null); // {x,y}
   const navigate = useNavigate();
 
   const isGameOver = winnerCode >= 0;
@@ -116,6 +117,8 @@ export default function Practice() {
         const after = nextBoard.map((row, i) => row.map((v, j) => (i === x && j === y ? aiColor : v)));
         historyRef.current.push({ row: x, col: y, color: aiColor });
         setBoard(after);
+        setLastAiMove({ x, y });
+        setTimeout(() => setLastAiMove(null), 1400);
         placeSound();
         const w2 = checkWinner(after);
         if (w2 > 0) {
@@ -222,7 +225,7 @@ export default function Practice() {
   };
 
   return (
-    <div className="relative min-h-[calc(100vh-64px)] flex items-center justify-center overflow-hidden" style={{ background: "linear-gradient(135deg, #F8FAFC, #EEF2FF)" }}>
+    <div className="relative min-h-[calc(100vh-64px)] flex items-center justify-center overflow-hidden bg-[#F8FAFC] dark:bg-[#0D1B2A]">
       <BackgroundAnimation />
 
       <div className="relative z-10 w-full max-w-6xl p-4">
@@ -302,6 +305,14 @@ export default function Practice() {
 
                             {/* Placed stone */}
                             {renderStone(cell)}
+
+                            {/* Highlight AI last move */}
+                            {cell && lastAiMove && lastAiMove.x === r && lastAiMove.y === c && (
+                              <>
+                                <div className="absolute rounded-full animate-ping" style={{ width: "85%", height: "85%", backgroundColor: "rgba(59,130,246,0.25)", zIndex: 0, pointerEvents: "none" }} />
+                                <div className="absolute rounded-full" style={{ width: "75%", height: "75%", border: "2px solid rgba(59,130,246,0.9)", boxShadow: "0 0 14px rgba(59,130,246,0.6)", zIndex: 0, pointerEvents: "none" }} />
+                              </>
+                            )}
                           </div>
                         );
                       })
