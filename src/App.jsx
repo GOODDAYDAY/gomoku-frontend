@@ -6,6 +6,7 @@ import "react-toastify/dist/ReactToastify.css";
 import {SettingsProvider} from "./context/SettingsContext";
 import {LoaderProvider} from "./context/LoaderContext";
 import Navbar from "./components/Navbar";
+import GlobalWalkthrough from "./components/GlobalWalkthrough";
 import InstallPrompt from "./components/InstallPrompt";
 import BackgroundMusic from "./components/BackgroundMusic";
 import SoundEffectsBridge from "./components/SoundEffectsBridge";
@@ -95,7 +96,10 @@ function AppContent() {
                 transition={{ duration: 0.4 }}
                 className="w-full flex flex-col items-center"
               >
-                <Navbar />
+                {!(location.pathname.startsWith('/room') || location.pathname.startsWith('/practice')) && (
+                  <Navbar />
+                )}
+                <GlobalWalkthrough />
                 <Routes>
                   <Route
                     path="/leaderboard"

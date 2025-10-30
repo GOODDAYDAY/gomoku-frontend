@@ -1,8 +1,12 @@
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import SectionCard from "../components/SectionCard";
 import BackgroundAnimation from "../components/BackgroundAnimation";
+import Walkthrough from "../components/Walkthrough";
 import { useSettings } from "../context/SettingsContext";
 import { aiApi } from "../api/ai";
+import { rankingApi } from "../api";
+import { getAuthData, isAuthenticated } from "../utils/auth";
 import { BOARD_DEFAULT_SIZE, findWinningSequence } from "../utils/board";
 
 const N = BOARD_DEFAULT_SIZE;
@@ -23,6 +27,10 @@ export default function Practice() {
   const [k, setK] = useState(10);
   const [style, setStyle] = useState("BALANCE");
   const historyRef = useRef([]); // {row,col,color}
+  const [hoverCell, setHoverCell] = useState(null); // [row, col]
+  const [showTutorial, setShowTutorial] = useState(false);
+  const [lastAiMove, setLastAiMove] = useState(null); // {x,y}
+  const navigate = useNavigate();
 
   const isGameOver = winnerCode >= 0;
 
@@ -68,6 +76,9 @@ export default function Practice() {
   const STEP_PCT = 100 / STEPS;
   const EDGE_PADDING_PCT = STEP_PCT / 2;
   const HITBOX_PCT = STEP_PCT;
+  const canInteract = !busy && !isGameOver && turn === humanColor;
+  // Always hide cursor when hovering board to match GameRoom UX
+  const boardCursorClass = "cursor-none";
 
   const checkWinner = useCallback((b) => {
     const seqB = findWinningSequence(b, "black", 5);
@@ -106,6 +117,8 @@ export default function Practice() {
         const after = nextBoard.map((row, i) => row.map((v, j) => (i === x && j === y ? aiColor : v)));
         historyRef.current.push({ row: x, col: y, color: aiColor });
         setBoard(after);
+        setLastAiMove({ x, y });
+        setTimeout(() => setLastAiMove(null), 1400);
         placeSound();
         const w2 = checkWinner(after);
         if (w2 > 0) {
@@ -157,6 +170,31 @@ export default function Practice() {
     outcomeSound(0);
   };
 
+  // Settle results to ranking after game finishes
+  useEffect(() => {
+    if (winnerCode == null || winnerCode < 0) return;
+    if (!isAuthenticated()) return;
+    const { userId } = getAuthData() || {};
+    if (!userId) return;
+
+    // Create a unique matchId for AI games
+    const matchId = `ai-${userId}-${Date.now()}`;
+    const playerWins = (winnerCode === 1 && humanColor === "black") || (winnerCode === 2 && humanColor === "white");
+
+    const settlementData = {
+      matchId,
+      winnerId: winnerCode === 0 ? null : playerWins ? userId : null,
+      loserId: winnerCode === 0 ? null : playerWins ? null : userId,
+      modeType: "CASUAL",
+    };
+
+    rankingApi
+      .settleMatch(settlementData)
+      .catch(() => {
+        // non-blocking; suppress UI errors for background settlement
+      });
+  }, [winnerCode, humanColor]);
+
   const renderStone = (cell) => {
     if (!cell) return null;
     const isEmoji = stoneStyle === "emoji";
@@ -187,7 +225,7 @@ export default function Practice() {
   };
 
   return (
-    <div className="relative min-h-[calc(100vh-64px)] flex items-center justify-center overflow-hidden" style={{ background: "linear-gradient(135deg, #F8FAFC, #EEF2FF)" }}>
+    <div className="relative min-h-[calc(100vh-64px)] flex items-center justify-center overflow-hidden bg-[#F8FAFC] dark:bg-[#0D1B2A]">
       <BackgroundAnimation />
 
       <div className="relative z-10 w-full max-w-6xl p-4">
@@ -202,7 +240,8 @@ export default function Practice() {
 
               <div className="flex flex-col items-center">
                 <div
-                  className="relative aspect-square w-full max-w-[600px] rounded-lg shadow-inner border-2 dark:border-gray-700"
+                  data-tour="practice-board"
+                  className={`relative aspect-square w-full max-w-[600px] rounded-lg shadow-inner border-2 dark:border-gray-700 ${boardCursorClass}`}
                   style={{ padding: `${EDGE_PADDING_PCT}%`, backgroundColor: boardColor }}
                 >
                   <div
@@ -216,11 +255,17 @@ export default function Practice() {
                       row.map((cell, c) => {
                         const left = (c / STEPS) * 100;
                         const top = (r / STEPS) * 100;
+                        const isHovered =
+                          hoverCell && hoverCell[0] === r && hoverCell[1] === c;
                         return (
                           <div
                             key={`${r}-${c}`}
                             onClick={() => handleClick(r, c)}
-                            className="absolute flex items-center justify-center cursor-pointer"
+                            onMouseEnter={() => setHoverCell([r, c])}
+                            onMouseLeave={() => setHoverCell(null)}
+                            className={`absolute flex items-center justify-center ${
+                              canInteract ? "cursor-none" : "cursor-not-allowed opacity-70"
+                            }`}
                             style={{
                               left: `${left}%`,
                               top: `${top}%`,
@@ -229,7 +274,45 @@ export default function Practice() {
                               transform: "translate(-50%, -50%)",
                             }}
                           >
+                            {/* Ghost preview when empty and hover */}
+                            {!cell && isHovered && canInteract && (
+                              stoneStyle === "emoji" ? (
+                                <div className="flex items-center justify-center text-3xl" style={{ opacity: 0.7 }}>
+                                  {humanColor === "black" ? blackEmoji : whiteEmoji}
+                                </div>
+                              ) : (
+                                <div
+                                  className="rounded-full opacity-60"
+                                  style={{
+                                    width: "70%",
+                                    height: "70%",
+                                    background:
+                                      stoneStyle === "pattern"
+                                        ? `radial-gradient(circle at 30% 30%, ${
+                                            humanColor === "black" ? blackStone : whiteStone
+                                          } 0%, ${
+                                            humanColor === "black" ? blackStone : whiteStone
+                                          } 55%, rgba(0,0,0,0.45) 100%)`
+                                        : humanColor === "black" ? blackStone : whiteStone,
+                                    border:
+                                      stoneStyle === "classic"
+                                        ? "1px solid rgba(0,0,0,0.25)"
+                                        : "none",
+                                  }}
+                                />
+                              )
+                            )}
+
+                            {/* Placed stone */}
                             {renderStone(cell)}
+
+                            {/* Highlight AI last move */}
+                            {cell && lastAiMove && lastAiMove.x === r && lastAiMove.y === c && (
+                              <>
+                                <div className="absolute rounded-full animate-ping" style={{ width: "85%", height: "85%", backgroundColor: "rgba(59,130,246,0.25)", zIndex: 0, pointerEvents: "none" }} />
+                                <div className="absolute rounded-full" style={{ width: "75%", height: "75%", border: "2px solid rgba(59,130,246,0.9)", boxShadow: "0 0 14px rgba(59,130,246,0.6)", zIndex: 0, pointerEvents: "none" }} />
+                              </>
+                            )}
                           </div>
                         );
                       })
@@ -267,7 +350,13 @@ export default function Practice() {
             <SectionCard className="bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-4">
               <h2 className="text-lg font-semibold mb-2">Game Controls</h2>
               <div className="flex flex-col gap-2">
-                <div className="flex items-center justify-between">
+                <button
+                  className="self-end mb-2 px-3 py-1.5 rounded bg-[#4B8CD9] text-white hover:bg-[#3a77bf]"
+                  onClick={() => setShowTutorial(true)}
+                >
+                  Tutorial
+                </button>
+                <div className="flex items-center justify-between" data-tour="control-player">
                   <span>You play as</span>
                   <select
                     className="border rounded px-2 py-1 text-sm"
@@ -278,12 +367,12 @@ export default function Practice() {
                       setTurn("black");
                     }}
                   >
-                    <option value="black">Black (first)</option>
-                    <option value="white">White (second)</option>
+                    <option value="black">Black</option>
+                    <option value="white">White</option>
                   </select>
                 </div>
 
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between" data-tour="control-style">
                   <span>Style</span>
                   <select className="border rounded px-2 py-1 text-sm" value={style} onChange={(e) => setStyle(e.target.value)}>
                     <option value="OFFENSE">Offense</option>
@@ -292,7 +381,7 @@ export default function Practice() {
                   </select>
                 </div>
 
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between" data-tour="control-k">
                   <span>Candidate K</span>
                   <input
                     type="number"
@@ -304,7 +393,7 @@ export default function Practice() {
                   />
                 </div>
 
-                <div className="flex gap-2 mt-2">
+                <div className="flex gap-2 mt-2" data-tour="control-undo-restart">
                   <button className="flex-1 px-3 py-1.5 rounded bg-gray-200 hover:bg-gray-300 disabled:opacity-50" onClick={handleUndo} disabled={busy || isGameOver || historyRef.current.length < 2}>
                     Undo
                   </button>
@@ -313,7 +402,7 @@ export default function Practice() {
                   </button>
                 </div>
 
-                <div className="flex gap-2">
+                <div className="flex gap-2" data-tour="control-surrender-draw">
                   <button className="flex-1 px-3 py-1.5 rounded bg-red-500 text-white hover:bg-red-600 disabled:opacity-50" onClick={handleSurrender} disabled={isGameOver}>
                     Surrender
                   </button>
@@ -321,6 +410,13 @@ export default function Practice() {
                     Offer Draw
                   </button>
                 </div>
+
+                <button
+                  className="mt-2 px-3 py-1.5 rounded bg-gray-700 text-white hover:bg-gray-800"
+                  onClick={() => navigate("/")}
+                >
+                  Leave Match
+                </button>
               </div>
             </SectionCard>
 
@@ -334,6 +430,95 @@ export default function Practice() {
           </div>
         </div>
       </div>
+
+      {showTutorial && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+          <div className="bg-white dark:bg-[#0F2538] rounded-xl shadow-2xl p-6 max-w-3xl w-full mx-4">
+            <div className="flex items-start justify-between mb-4">
+              <h3 className="text-xl font-bold">How to Play Gomoku</h3>
+              <button className="px-3 py-1 rounded bg-gray-200 dark:bg-gray-700" onClick={() => setShowTutorial(false)}>
+                Close
+              </button>
+            </div>
+            {process.env.REACT_APP_TUTORIAL_URL ? (
+              <div className="aspect-video w-full mb-4">
+                <iframe
+                  title="Gomoku Tutorial"
+                  src={process.env.REACT_APP_TUTORIAL_URL}
+                  className="w-full h-full rounded"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                />
+              </div>
+            ) : (
+              <div className="grid md:grid-cols-2 gap-4">
+                <div>
+                  <p className="text-sm mb-2">Goal: Get five in a row horizontally, vertically, or diagonally.</p>
+                  <svg viewBox="0 0 200 200" className="w-full rounded border">
+                    <defs>
+                      <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+                        <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#bbb" strokeWidth="1" />
+                      </pattern>
+                      <style>{`@keyframes pop{0%{transform:scale(0);opacity:0}60%{transform:scale(1.1);opacity:1}100%{transform:scale(1)}}`}</style>
+                    </defs>
+                    <rect width="100%" height="100%" fill="url(#grid)" />
+                    <g transform="translate(20,20)">
+                      <circle cx="40" cy="60" r="10" fill="#111" style={{animation:"pop 600ms ease-out 200ms both"}} />
+                      <circle cx="60" cy="60" r="10" fill="#fff" style={{animation:"pop 600ms ease-out 800ms both"}} />
+                      <circle cx="80" cy="60" r="10" fill="#111" style={{animation:"pop 600ms ease-out 1400ms both"}} />
+                      <circle cx="100" cy="60" r="10" fill="#fff" style={{animation:"pop 600ms ease-out 2000ms both"}} />
+                      <circle cx="120" cy="60" r="10" fill="#111" style={{animation:"pop 600ms ease-out 2600ms both"}} />
+                    </g>
+                  </svg>
+                </div>
+                <div className="text-sm space-y-2">
+                  <p>• Click an empty intersection to place your stone.</p>
+                  <p>• Use Undo to revert your last move and the AI reply.</p>
+                  <p>• Surrender to concede, or Offer Draw to split the game.</p>
+                  <p>• Style tunes AI strategy; Candidate K widens AI choices.</p>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* First-time walkthrough for Practice */}
+      <Walkthrough
+        storageKey="walkthrough-practice-v1"
+        steps={[
+          {
+            selector: "[data-tour='practice-board']",
+            title: "Board",
+            content: "Place stones on the intersections. First to 5 in a row wins.",
+          },
+          {
+            selector: "[data-tour='control-player']",
+            title: "Choose Side",
+            content: "Play Black (first) or White (second) before starting.",
+          },
+          {
+            selector: "[data-tour='control-style']",
+            title: "AI Style",
+            content: "Offense, Balance or Defense tunes the AI's decision making.",
+          },
+          {
+            selector: "[data-tour='control-k']",
+            title: "Candidate K",
+            content: "How many top moves the AI evaluates before choosing.",
+          },
+          {
+            selector: "[data-tour='control-undo-restart']",
+            title: "Undo & Restart",
+            content: "Undo removes your last move and AI reply. Restart resets the board.",
+          },
+          {
+            selector: "[data-tour='control-surrender-draw']",
+            title: "Surrender & Draw",
+            content: "Concede the game or offer a draw if you wish to end early.",
+          },
+        ]}
+      />
     </div>
   );
 }
