@@ -561,6 +561,32 @@ export default function GameRoom() {
   const boardCursorClass =
     canInteract && !loadingGame ? "cursor-none" : "cursor-not-allowed";
 
+  // Track last opponent move to animate hint
+  const prevMatrixRef = useRef(null);
+  const [lastOppMove, setLastOppMove] = useState(null); // {r,c}
+  useEffect(() => {
+    const prev = prevMatrixRef.current;
+    prevMatrixRef.current = boardMatrix;
+    if (!prev || !boardMatrix) return;
+    const n = boardMatrix.length;
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        const before = prev?.[r]?.[c];
+        const after = boardMatrix?.[r]?.[c];
+        if (!before && after) {
+          const placedByOpponent =
+            (after === "black" && playerColor === "white") ||
+            (after === "white" && playerColor === "black");
+          if (placedByOpponent) {
+            setLastOppMove({ r, c });
+            setTimeout(() => setLastOppMove(null), 1400);
+            return;
+          }
+        }
+      }
+    }
+  }, [boardMatrix, playerColor]);
+
   const showEmote = useCallback((emoji) => {
     if (!emoji) return;
     setEmote(emoji);
@@ -1252,6 +1278,23 @@ export default function GameRoom() {
                           )}
                           {cell && (
                             <div className="relative flex items-center justify-center w-full h-full">
+                              {(() => {
+                                if (!lastOppMove) return null;
+                                const match = lastOppMove.r === rIdx && lastOppMove.c === cIdx;
+                                if (!match) return null;
+                                return (
+                                  <>
+                                    <div
+                                      className="absolute rounded-full animate-ping"
+                                      style={{ width: "85%", height: "85%", backgroundColor: "rgba(59,130,246,0.25)", zIndex: 0, pointerEvents: "none" }}
+                                    />
+                                    <div
+                                      className="absolute rounded-full"
+                                      style={{ width: "75%", height: "75%", border: "2px solid rgba(59,130,246,0.9)", boxShadow: "0 0 14px rgba(59,130,246,0.6)", zIndex: 0, pointerEvents: "none" }}
+                                    />
+                                  </>
+                                );
+                              })()}
                               {isWinningStone && (
                                 <>
                                   <div
