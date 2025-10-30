@@ -179,10 +179,8 @@ export default function Practice() {
 
               <div className="flex flex-col items-center">
                 <div
-                  className="relative"
+                  className="relative w-full max-w-[600px] aspect-square"
                   style={{
-                    width: Math.min(600, window.innerWidth - 48),
-                    aspectRatio: "1 / 1",
                     background: boardColor,
                     boxShadow: "inset 0 0 20px rgba(0,0,0,0.12)",
                     borderRadius: 12,
