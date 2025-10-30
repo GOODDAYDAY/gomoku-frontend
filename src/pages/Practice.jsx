@@ -1,54 +1,317 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
+import SectionCard from "../components/SectionCard";
+import BackgroundAnimation from "../components/BackgroundAnimation";
+import { useSettings } from "../context/SettingsContext";
 import { aiApi } from "../api/ai";
+import { BOARD_DEFAULT_SIZE, findWinningSequence } from "../utils/board";
 
-const N = 15;
+const N = BOARD_DEFAULT_SIZE;
+
+function toIntBoard(board) {
+  return board.map((row) => row.map((v) => (v === "black" ? 1 : v === "white" ? 2 : 0)));
+}
 
 export default function Practice() {
-  const [board, setBoard] = useState(() => Array.from({ length: N }, () => Array(N).fill(0)));
-  const [turn, setTurn] = useState("BLACK");
+  const { boardColor, blackStone, whiteStone, stoneStyle, blackEmoji, whiteEmoji, sound } = useSettings();
+
+  const [board, setBoard] = useState(() => Array.from({ length: N }, () => Array(N).fill(null)));
+  const [turn, setTurn] = useState("black");
+  const [humanColor, setHumanColor] = useState("black");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [winnerCode, setWinnerCode] = useState(-1); // -1 none, 0 draw, 1 black, 2 white
+  const [k, setK] = useState(10);
+  const [style, setStyle] = useState("BALANCE");
+  const historyRef = useRef([]); // {row,col,color}
+
+  const isGameOver = winnerCode >= 0;
+
+  const resetGame = useCallback(() => {
+    setBoard(Array.from({ length: N }, () => Array(N).fill(null)));
+    setTurn("black");
+    setBusy(false);
+    setError("");
+    setWinnerCode(-1);
+    historyRef.current = [];
+  }, []);
+
+  const placeSound = useCallback(() => {
+    if (!sound) return;
+    new Audio("/sounds/pop.mp3").play().catch(() => {});
+  }, [sound]);
+
+  const outcomeSound = useCallback((winner) => {
+    if (!sound) return;
+    const src = winner === 0 ? "/sounds/victory.mp3" : winner === (humanColor === "black" ? 1 : 2) ? "/sounds/victory.mp3" : "/sounds/lose.mp3";
+    new Audio(src).play().catch(() => {});
+  }, [sound, humanColor]);
+
+  const checkWinner = useCallback((b) => {
+    const seqB = findWinningSequence(b, "black", 5);
+    if (seqB.length) return 1;
+    const seqW = findWinningSequence(b, "white", 5);
+    if (seqW.length) return 2;
+    return -1;
+  }, []);
 
   const handleClick = async (r, c) => {
-    if (busy || board[r][c] !== 0) return;
+    if (busy || isGameOver) return;
+    if (turn !== humanColor) return;
+    if (board[r][c]) return;
     setError("");
-    const nextBoard = board.map((row, i) => row.map((v, j) => (i === r && j === c ? (turn === "BLACK" ? 1 : 2) : v)));
+    const nextBoard = board.map((row, i) => row.map((v, j) => (i === r && j === c ? humanColor : v)));
+    historyRef.current.push({ row: r, col: c, color: humanColor });
     setBoard(nextBoard);
-    setTurn(turn === "BLACK" ? "WHITE" : "BLACK");
+    placeSound();
+
+    // Check human win
+    const w = checkWinner(nextBoard);
+    if (w > 0) {
+      setWinnerCode(w);
+      outcomeSound(w);
+      return;
+    }
+
+    setTurn(humanColor === "black" ? "white" : "black");
     setBusy(true);
     try {
-      const ai = await aiApi.getGptMove(nextBoard, turn === "BLACK" ? "WHITE" : "BLACK");
+      const aiNext = humanColor === "black" ? "WHITE" : "BLACK";
+      const ai = await aiApi.getGptMove(toIntBoard(nextBoard), aiNext, { k, style });
       const { x, y } = ai || {};
-      if (Number.isInteger(x) && Number.isInteger(y) && nextBoard[x]?.[y] === 0) {
-        const after = nextBoard.map((row, i) => row.map((v, j) => (i === x && j === y ? (turn === "BLACK" ? 2 : 1) : v)));
+      if (Number.isInteger(x) && Number.isInteger(y) && nextBoard[x]?.[y] == null) {
+        const aiColor = humanColor === "black" ? "white" : "black";
+        const after = nextBoard.map((row, i) => row.map((v, j) => (i === x && j === y ? aiColor : v)));
+        historyRef.current.push({ row: x, col: y, color: aiColor });
         setBoard(after);
-        setTurn(turn);
+        placeSound();
+        const w2 = checkWinner(after);
+        if (w2 > 0) {
+          setWinnerCode(w2);
+          outcomeSound(w2);
+          setTurn(aiColor);
+          return;
+        }
+        setTurn(humanColor);
+      } else {
+        // AI failed; keep turn to human
+        setTurn(humanColor);
       }
     } catch (e) {
       setError(e?.message || "AI move failed");
+      setTurn(humanColor);
     } finally {
       setBusy(false);
     }
   };
 
+  const handleUndo = () => {
+    if (isGameOver || busy) return;
+    const hist = historyRef.current;
+    if (!hist.length) return;
+    const cloned = board.map((row) => row.slice());
+    // Remove last move (likely AI)
+    const last = hist.pop();
+    if (last) cloned[last.row][last.col] = null;
+    // Remove previous (player) if present
+    const prev = hist.pop();
+    if (prev) cloned[prev.row][prev.col] = null;
+    setBoard(cloned);
+    setWinnerCode(-1);
+    setTurn(humanColor);
+  };
+
+  const handleSurrender = () => {
+    if (isGameOver) return;
+    const loser = humanColor === "black" ? 1 : 2;
+    const winner = loser === 1 ? 2 : 1;
+    setWinnerCode(winner);
+    outcomeSound(winner);
+  };
+
+  const handleDraw = () => {
+    if (isGameOver) return;
+    setWinnerCode(0);
+    outcomeSound(0);
+  };
+
+  const renderStone = (cell) => {
+    if (!cell) return null;
+    const isEmoji = stoneStyle === "emoji";
+    if (isEmoji) {
+      return (
+        <div className="flex items-center justify-center text-3xl" style={{ position: "relative", zIndex: 1 }}>
+          {cell === "black" ? blackEmoji : whiteEmoji}
+        </div>
+      );
+    }
+    const color = cell === "black" ? blackStone : whiteStone;
+    return (
+      <div
+        className="rounded-full"
+        style={{
+          width: "70%",
+          height: "70%",
+          background: stoneStyle === "pattern"
+            ? `radial-gradient(circle at 30% 30%, ${color} 0%, ${color} 55%, rgba(0,0,0,0.45) 100%)`
+            : color,
+          boxShadow: `0 0 10px ${color}80`,
+          border: stoneStyle === "classic" ? "1px solid rgba(0,0,0,0.25)" : "none",
+          position: "relative",
+          zIndex: 1,
+        }}
+      />
+    );
+  };
+
   return (
-    <div className="p-4 max-w-4xl mx-auto">
-      <h1 className="text-2xl font-bold mb-3">Practice vs AI</h1>
-      <div className="mb-2 text-sm">Turn: <b>{turn}</b> {busy && "• AI thinking..."}</div>
-      {error && <div className="text-red-500 text-sm mb-2">{error}</div>}
-      <div className="grid" style={{ gridTemplateColumns: `repeat(${N}, 28px)` }}>
-        {board.map((row, r) =>
-          row.map((cell, c) => (
-            <div key={`${r}-${c}`}
-                 onClick={() => handleClick(r, c)}
-                 className="w-7 h-7 border border-gray-300 flex items-center justify-center cursor-pointer select-none bg-green-50">
-              {cell === 1 ? "●" : cell === 2 ? "○" : ""}
-            </div>
-          ))
-        )}
+    <div className="relative min-h-[calc(100vh-64px)] flex items-center justify-center overflow-hidden" style={{ background: "linear-gradient(135deg, #F8FAFC, #EEF2FF)" }}>
+      <BackgroundAnimation />
+
+      <div className="relative z-10 w-full max-w-6xl p-4">
+        <div className="flex flex-col lg:flex-row gap-4">
+          <div className="flex-1 flex justify-center">
+            <SectionCard className="bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-4 w-full max-w-[720px]">
+              <h1 className="text-2xl font-bold text-center mb-2">Practice vs AI</h1>
+              <div className="text-center text-sm mb-3">
+                Turn: <b className="uppercase">{turn}</b> {busy && <span>• AI thinking...</span>}
+              </div>
+              {error && <div className="text-red-500 text-sm mb-2 text-center">{error}</div>}
+
+              <div className="flex flex-col items-center">
+                <div
+                  className="relative"
+                  style={{
+                    width: Math.min(600, window.innerWidth - 48),
+                    aspectRatio: "1 / 1",
+                    background: boardColor,
+                    boxShadow: "inset 0 0 20px rgba(0,0,0,0.12)",
+                    borderRadius: 12,
+                    border: "2px solid rgba(0,0,0,0.1)",
+                  }}
+                >
+                  <div
+                    className="absolute inset-2 grid"
+                    style={{
+                      gridTemplateColumns: `repeat(${N}, 1fr)`,
+                      gridTemplateRows: `repeat(${N}, 1fr)`,
+                      gap: 0,
+                    }}
+                  >
+                    {board.map((row, r) =>
+                      row.map((cell, c) => (
+                        <div
+                          key={`${r}-${c}`}
+                          onClick={() => handleClick(r, c)}
+                          className="relative flex items-center justify-center cursor-pointer"
+                          style={{
+                            borderRight: c < N - 1 ? "1px solid rgba(0,0,0,0.15)" : "none",
+                            borderBottom: r < N - 1 ? "1px solid rgba(0,0,0,0.15)" : "none",
+                          }}
+                        >
+                          {renderStone(cell)}
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  {isGameOver && (
+                    <div className="absolute inset-0 bg-black/30 flex items-center justify-center rounded-xl">
+                      <div className="bg-white dark:bg-[#0F2538] px-6 py-4 rounded-lg shadow-md text-center">
+                        <div className="text-xl font-semibold mb-2">
+                          {winnerCode === 0
+                            ? "Draw"
+                            : winnerCode === 1
+                            ? "Black wins!"
+                            : "White wins!"}
+                        </div>
+                        <button className="mt-1 px-4 py-1.5 rounded bg-[#EF7C00] text-white" onClick={resetGame}>
+                          Restart
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex justify-between mt-3 w-full max-w-[600px] text-sm sm:text-base font-semibold">
+                  <span className="text-[#003D7C] dark:text-[#FFD166]">⚫ Black: {humanColor === "black" ? "You" : "AI"}</span>
+                  <span className="text-[#EF7C00]">⚪ White: {humanColor === "white" ? "You" : "AI"}</span>
+                </div>
+              </div>
+            </SectionCard>
+          </div>
+
+          {/* Controls sidebar */}
+          <div className="w-full lg:w-[320px] flex flex-col gap-4">
+            <SectionCard className="bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-4">
+              <h2 className="text-lg font-semibold mb-2">Game Controls</h2>
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between">
+                  <span>You play as</span>
+                  <select
+                    className="border rounded px-2 py-1 text-sm"
+                    value={humanColor}
+                    onChange={(e) => {
+                      if (historyRef.current.length > 0) return; // don't switch mid-game
+                      setHumanColor(e.target.value);
+                      setTurn("black");
+                    }}
+                  >
+                    <option value="black">Black (first)</option>
+                    <option value="white">White (second)</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span>Style</span>
+                  <select className="border rounded px-2 py-1 text-sm" value={style} onChange={(e) => setStyle(e.target.value)}>
+                    <option value="OFFENSE">Offense</option>
+                    <option value="BALANCE">Balance</option>
+                    <option value="DEFENSE">Defense</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span>Candidate K</span>
+                  <input
+                    type="number"
+                    min={4}
+                    max={40}
+                    value={k}
+                    onChange={(e) => setK(Math.max(4, Math.min(40, Number(e.target.value) || 10)))}
+                    className="border rounded px-2 py-1 w-20 text-sm"
+                  />
+                </div>
+
+                <div className="flex gap-2 mt-2">
+                  <button className="flex-1 px-3 py-1.5 rounded bg-gray-200 hover:bg-gray-300 disabled:opacity-50" onClick={handleUndo} disabled={busy || isGameOver || historyRef.current.length < 2}>
+                    Undo
+                  </button>
+                  <button className="flex-1 px-3 py-1.5 rounded bg-[#EF7C00] text-white hover:bg-[#FFD166]" onClick={resetGame}>
+                    Restart
+                  </button>
+                </div>
+
+                <div className="flex gap-2">
+                  <button className="flex-1 px-3 py-1.5 rounded bg-red-500 text-white hover:bg-red-600 disabled:opacity-50" onClick={handleSurrender} disabled={isGameOver}>
+                    Surrender
+                  </button>
+                  <button className="flex-1 px-3 py-1.5 rounded bg-blue-500 text-white hover:bg-blue-600 disabled:opacity-50" onClick={handleDraw} disabled={isGameOver}>
+                    Offer Draw
+                  </button>
+                </div>
+              </div>
+            </SectionCard>
+
+            <SectionCard className="bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-4">
+              <h2 className="text-lg font-semibold mb-2">How it works</h2>
+              <p className="text-sm text-gray-600 dark:text-gray-300">
+                Play against an AI that searches the whole board for immediate wins/blocks and scores all empty positions.
+                Use Style and Candidate K to fine-tune its behavior. Undo removes your last move and the AI reply.
+              </p>
+            </SectionCard>
+          </div>
+        </div>
       </div>
-      <button className="mt-3 px-3 py-1 rounded bg-gray-200" onClick={() => { setBoard(Array.from({ length: N }, () => Array(N).fill(0))); setTurn("BLACK"); }}>Reset</button>
     </div>
   );
 }
-
