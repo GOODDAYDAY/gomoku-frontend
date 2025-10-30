@@ -595,14 +595,23 @@ export default function GameRoom() {
     });
   }, []);
 
+  const remoteAudioRef = useRef(null);
   const playRemoteStream = useCallback((stream) => {
     try {
       const audio = new Audio();
       audio.srcObject = stream;
       audio.autoplay = true;
+      audio.muted = isMuted || !sound;
+      remoteAudioRef.current = audio;
       audio.play().catch(() => {});
     } catch (_e) {}
-  }, []);
+  }, [isMuted, sound]);
+
+  useEffect(() => {
+    if (remoteAudioRef.current) {
+      remoteAudioRef.current.muted = isMuted || !sound;
+    }
+  }, [isMuted, sound]);
 
   useEffect(() => {
     if (!roomId || !playerId) {
@@ -952,18 +961,18 @@ export default function GameRoom() {
     if (!trimmed) {
       return;
     }
+    // Echo locally so you always see your own message instantly
+    appendMessage({
+      id: `local:${playerId}:${Date.now()}`,
+      senderId: playerId,
+      senderLabel: "You",
+      text: trimmed,
+      type: "chat",
+      sentAt: Date.now(),
+      isSelf: true,
+    });
     if (rtcRef.current) {
       rtcRef.current.sendChat(trimmed);
-    } else {
-      appendMessage({
-        id: `local:${playerId}:${Date.now()}`,
-        senderId: playerId,
-        senderLabel: "You",
-        text: trimmed,
-        type: "chat",
-        sentAt: Date.now(),
-        isSelf: true,
-      });
     }
     setInput("");
   };
@@ -1336,7 +1345,7 @@ export default function GameRoom() {
               )}
 
               {emote && (
-                <div className="absolute inset-0 flex justify-center items-center text-6xl animate-bounce">
+                <div className="absolute inset-0 z-40 flex justify-center items-center text-6xl animate-bounce">
                   {emote}
                 </div>
               )}

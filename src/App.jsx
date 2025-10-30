@@ -96,7 +96,9 @@ function AppContent() {
                 transition={{ duration: 0.4 }}
                 className="w-full flex flex-col items-center"
               >
-                <Navbar />
+                {!(location.pathname.startsWith('/room') || location.pathname.startsWith('/practice')) && (
+                  <Navbar />
+                )}
                 <GlobalWalkthrough />
                 <Routes>
                   <Route

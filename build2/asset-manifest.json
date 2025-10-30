@@ -1,0 +1,28 @@
+{
+  "files": {
+    "main.css": "/static/css/main.c78a5eb5.css",
+    "main.js": "/static/js/main.498dc481.js",
+    "static/media/Sweet Talks - Limujii.mp3": "/static/media/Sweet Talks - Limujii.3af001edc88a501de315.mp3",
+    "static/media/Follow The Sun - Luke Bergs & Waesto.mp3": "/static/media/Follow The Sun - Luke Bergs & Waesto.524c47f2f677d5c70da5.mp3",
+    "static/media/Last Summer - Aylex.mp3": "/static/media/Last Summer - Aylex.6a2158fc7376c4a6629c.mp3",
+    "static/media/Pineapple - Walen.mp3": "/static/media/Pineapple - Walen.0e2d4aea44a22f51c5d9.mp3",
+    "static/media/Mountain - Milky Wayvers.mp3": "/static/media/Mountain - Milky Wayvers.db7fd2a6866a324228ef.mp3",
+    "static/media/Joy - Limujii.mp3": "/static/media/Joy - Limujii.46c4a7a3546dc2c78c18.mp3",
+    "static/media/Take Off - Luke Bergs & Waesto.mp3": "/static/media/Take Off - Luke Bergs & Waesto.8bed4bb1b539770c8234.mp3",
+    "static/media/Energizer - Aylex.mp3": "/static/media/Energizer - Aylex.e7b7b1582a099ff9f8ea.mp3",
+    "static/media/Summer Sound - Aylex.mp3": "/static/media/Summer Sound - Aylex.10a6e4c8cf7978710f38.mp3",
+    "static/media/Ovanea - Moavii.mp3": "/static/media/Ovanea - Moavii.eb39e10067cbedd021ff.mp3",
+    "static/media/Mud - Dagored.mp3": "/static/media/Mud - Dagored.a8d7ba4bbca0ab7bdd3a.mp3",
+    "static/media/Carnival - Aylex.mp3": "/static/media/Carnival - Aylex.2bd4af066de51afb9416.mp3",
+    "static/media/Office - Aylex.mp3": "/static/media/Office - Aylex.7974f57054f2d1350694.mp3",
+    "static/media/Edge of Motion - Aetheric.mp3": "/static/media/Edge of Motion - Aetheric.fee2858b56bbf413c7b4.mp3",
+    "static/media/Snap Crackle - Aetheric.mp3": "/static/media/Snap Crackle - Aetheric.99703727f3136d4d664a.mp3",
+    "index.html": "/index.html",
+    "main.c78a5eb5.css.map": "/static/css/main.c78a5eb5.css.map",
+    "main.498dc481.js.map": "/static/js/main.498dc481.js.map"
+  },
+  "entrypoints": [
+    "static/css/main.c78a5eb5.css",
+    "static/js/main.498dc481.js"
+  ]
+}

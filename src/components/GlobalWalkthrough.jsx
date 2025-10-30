@@ -19,6 +19,10 @@ export default function GlobalWalkthrough() {
   ];
 
   const perRoute = () => {
+    // Skip walkthrough on auth pages
+    if (pathname.startsWith('/login') || pathname.startsWith('/signup') || pathname.startsWith('/reset-password')) {
+      return [];
+    }
     if (pathname.startsWith("/room")) {
       return [
         ...common,
@@ -61,4 +65,3 @@ export default function GlobalWalkthrough() {
 
   return <Walkthrough storageKey="walkthrough-global-v1" steps={perRoute()} />;
 }
-
