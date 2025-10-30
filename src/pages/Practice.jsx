@@ -27,6 +27,7 @@ export default function Practice() {
   const [style, setStyle] = useState("BALANCE");
   const historyRef = useRef([]); // {row,col,color}
   const [hoverCell, setHoverCell] = useState(null); // [row, col]
+  const [showTutorial, setShowTutorial] = useState(false);
   const navigate = useNavigate();
 
   const isGameOver = winnerCode >= 0;
@@ -257,7 +258,9 @@ export default function Practice() {
                             onClick={() => handleClick(r, c)}
                             onMouseEnter={() => setHoverCell([r, c])}
                             onMouseLeave={() => setHoverCell(null)}
-                            className="absolute flex items-center justify-center cursor-pointer"
+                            className={`absolute flex items-center justify-center ${
+                              canInteract ? "cursor-none" : "cursor-not-allowed opacity-70"
+                            }`}
                             style={{
                               left: `${left}%`,
                               top: `${top}%`,
@@ -334,6 +337,12 @@ export default function Practice() {
             <SectionCard className="bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-4">
               <h2 className="text-lg font-semibold mb-2">Game Controls</h2>
               <div className="flex flex-col gap-2">
+                <button
+                  className="self-end mb-2 px-3 py-1.5 rounded bg-[#4B8CD9] text-white hover:bg-[#3a77bf]"
+                  onClick={() => setShowTutorial(true)}
+                >
+                  Tutorial
+                </button>
                 <div className="flex items-center justify-between">
                   <span>You play as</span>
                   <select
@@ -408,6 +417,58 @@ export default function Practice() {
           </div>
         </div>
       </div>
+
+      {showTutorial && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+          <div className="bg-white dark:bg-[#0F2538] rounded-xl shadow-2xl p-6 max-w-3xl w-full mx-4">
+            <div className="flex items-start justify-between mb-4">
+              <h3 className="text-xl font-bold">How to Play Gomoku</h3>
+              <button className="px-3 py-1 rounded bg-gray-200 dark:bg-gray-700" onClick={() => setShowTutorial(false)}>
+                Close
+              </button>
+            </div>
+            {process.env.REACT_APP_TUTORIAL_URL ? (
+              <div className="aspect-video w-full mb-4">
+                <iframe
+                  title="Gomoku Tutorial"
+                  src={process.env.REACT_APP_TUTORIAL_URL}
+                  className="w-full h-full rounded"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                />
+              </div>
+            ) : (
+              <div className="grid md:grid-cols-2 gap-4">
+                <div>
+                  <p className="text-sm mb-2">Goal: Get five in a row horizontally, vertically, or diagonally.</p>
+                  <svg viewBox="0 0 200 200" className="w-full rounded border">
+                    <defs>
+                      <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+                        <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#bbb" strokeWidth="1" />
+                      </pattern>
+                      <style>{`@keyframes pop{0%{transform:scale(0);opacity:0}60%{transform:scale(1.1);opacity:1}100%{transform:scale(1)}}`}</style>
+                    </defs>
+                    <rect width="100%" height="100%" fill="url(#grid)" />
+                    <g transform="translate(20,20)">
+                      <circle cx="40" cy="60" r="10" fill="#111" style={{animation:"pop 600ms ease-out 200ms both"}} />
+                      <circle cx="60" cy="60" r="10" fill="#fff" style={{animation:"pop 600ms ease-out 800ms both"}} />
+                      <circle cx="80" cy="60" r="10" fill="#111" style={{animation:"pop 600ms ease-out 1400ms both"}} />
+                      <circle cx="100" cy="60" r="10" fill="#fff" style={{animation:"pop 600ms ease-out 2000ms both"}} />
+                      <circle cx="120" cy="60" r="10" fill="#111" style={{animation:"pop 600ms ease-out 2600ms both"}} />
+                    </g>
+                  </svg>
+                </div>
+                <div className="text-sm space-y-2">
+                  <p>• Click an empty intersection to place your stone.</p>
+                  <p>• Use Undo to revert your last move and the AI reply.</p>
+                  <p>• Surrender to concede, or Offer Draw to split the game.</p>
+                  <p>• Style tunes AI strategy; Candidate K widens AI choices.</p>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
