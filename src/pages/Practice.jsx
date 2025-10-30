@@ -46,6 +46,29 @@ export default function Practice() {
     new Audio(src).play().catch(() => {});
   }, [sound, humanColor]);
 
+  function hexToRgb(hex) {
+    const normalized = String(hex || "").replace("#", "");
+    if (normalized.length < 6) return { r: 255, g: 255, b: 255 };
+    const bigint = parseInt(normalized.slice(0, 6), 16);
+    return { r: (bigint >> 16) & 255, g: (bigint >> 8) & 255, b: bigint & 255 };
+  }
+  function isColorDark(hex) {
+    const { r, g, b } = hexToRgb(hex);
+    const brightness = (r * 299 + g * 587 + b * 114) / 1000;
+    return brightness < 140;
+  }
+
+  // Board visuals like GameRoom
+  const boardLineColor = useMemo(
+    () => (isColorDark(boardColor) ? "rgba(255,255,255,0.25)" : "rgba(0,0,0,0.2)"),
+    [boardColor]
+  );
+  const INTERSECTIONS = N;
+  const STEPS = INTERSECTIONS - 1;
+  const STEP_PCT = 100 / STEPS;
+  const EDGE_PADDING_PCT = STEP_PCT / 2;
+  const HITBOX_PCT = STEP_PCT;
+
   const checkWinner = useCallback((b) => {
     const seqB = findWinningSequence(b, "black", 5);
     if (seqB.length) return 1;
@@ -179,42 +202,43 @@ export default function Practice() {
 
               <div className="flex flex-col items-center">
                 <div
-                  className="relative w-full max-w-[600px] aspect-square"
-                  style={{
-                    background: boardColor,
-                    boxShadow: "inset 0 0 20px rgba(0,0,0,0.12)",
-                    borderRadius: 12,
-                    border: "2px solid rgba(0,0,0,0.1)",
-                  }}
+                  className="relative aspect-square w-full max-w-[600px] rounded-lg shadow-inner border-2 dark:border-gray-700"
+                  style={{ padding: `${EDGE_PADDING_PCT}%`, backgroundColor: boardColor }}
                 >
                   <div
-                    className="absolute inset-2 grid"
+                    className="absolute inset-0"
                     style={{
-                      gridTemplateColumns: `repeat(${N}, 1fr)`,
-                      gridTemplateRows: `repeat(${N}, 1fr)`,
-                      gap: 0,
+                      backgroundImage: `linear-gradient(to right, ${boardLineColor} 1px, transparent 1px), linear-gradient(to bottom, ${boardLineColor} 1px, transparent 1px)`,
+                      backgroundSize: `calc(100% / ${STEPS}) calc(100% / ${STEPS})`,
                     }}
                   >
                     {board.map((row, r) =>
-                      row.map((cell, c) => (
-                        <div
-                          key={`${r}-${c}`}
-                          onClick={() => handleClick(r, c)}
-                          className="relative flex items-center justify-center cursor-pointer"
-                          style={{
-                            borderRight: c < N - 1 ? "1px solid rgba(0,0,0,0.15)" : "none",
-                            borderBottom: r < N - 1 ? "1px solid rgba(0,0,0,0.15)" : "none",
-                          }}
-                        >
-                          {renderStone(cell)}
-                        </div>
-                      ))
+                      row.map((cell, c) => {
+                        const left = (c / STEPS) * 100;
+                        const top = (r / STEPS) * 100;
+                        return (
+                          <div
+                            key={`${r}-${c}`}
+                            onClick={() => handleClick(r, c)}
+                            className="absolute flex items-center justify-center cursor-pointer"
+                            style={{
+                              left: `${left}%`,
+                              top: `${top}%`,
+                              width: `${HITBOX_PCT}%`,
+                              height: `${HITBOX_PCT}%`,
+                              transform: "translate(-50%, -50%)",
+                            }}
+                          >
+                            {renderStone(cell)}
+                          </div>
+                        );
+                      })
                     )}
                   </div>
 
                   {isGameOver && (
-                    <div className="absolute inset-0 bg-black/30 flex items-center justify-center rounded-xl">
-                      <div className="bg-white dark:bg-[#0F2538] px-6 py-4 rounded-lg shadow-md text-center">
+                    <div className="absolute inset-0 z-20 bg-black/30 flex items-center justify-center rounded-xl">
+                      <div className="bg-white dark:bg-[#0F2538] px-6 py-4 rounded-lg shadow-md text-center z-30">
                         <div className="text-xl font-semibold mb-2">
                           {winnerCode === 0
                             ? "Draw"
