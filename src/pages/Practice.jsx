@@ -23,6 +23,7 @@ export default function Practice() {
   const [k, setK] = useState(10);
   const [style, setStyle] = useState("BALANCE");
   const historyRef = useRef([]); // {row,col,color}
+  const [hoverCell, setHoverCell] = useState(null); // [row, col]
 
   const isGameOver = winnerCode >= 0;
 
@@ -68,6 +69,8 @@ export default function Practice() {
   const STEP_PCT = 100 / STEPS;
   const EDGE_PADDING_PCT = STEP_PCT / 2;
   const HITBOX_PCT = STEP_PCT;
+  const canInteract = !busy && !isGameOver && turn === humanColor;
+  const boardCursorClass = canInteract ? "cursor-none" : "cursor-not-allowed";
 
   const checkWinner = useCallback((b) => {
     const seqB = findWinningSequence(b, "black", 5);
@@ -202,7 +205,7 @@ export default function Practice() {
 
               <div className="flex flex-col items-center">
                 <div
-                  className="relative aspect-square w-full max-w-[600px] rounded-lg shadow-inner border-2 dark:border-gray-700"
+                  className={`relative aspect-square w-full max-w-[600px] rounded-lg shadow-inner border-2 dark:border-gray-700 ${boardCursorClass}`}
                   style={{ padding: `${EDGE_PADDING_PCT}%`, backgroundColor: boardColor }}
                 >
                   <div
@@ -216,10 +219,14 @@ export default function Practice() {
                       row.map((cell, c) => {
                         const left = (c / STEPS) * 100;
                         const top = (r / STEPS) * 100;
+                        const isHovered =
+                          hoverCell && hoverCell[0] === r && hoverCell[1] === c;
                         return (
                           <div
                             key={`${r}-${c}`}
                             onClick={() => handleClick(r, c)}
+                            onMouseEnter={() => setHoverCell([r, c])}
+                            onMouseLeave={() => setHoverCell(null)}
                             className="absolute flex items-center justify-center cursor-pointer"
                             style={{
                               left: `${left}%`,
@@ -229,6 +236,36 @@ export default function Practice() {
                               transform: "translate(-50%, -50%)",
                             }}
                           >
+                            {/* Ghost preview when empty and hover */}
+                            {!cell && isHovered && canInteract && (
+                              stoneStyle === "emoji" ? (
+                                <div className="flex items-center justify-center text-3xl" style={{ opacity: 0.7 }}>
+                                  {humanColor === "black" ? blackEmoji : whiteEmoji}
+                                </div>
+                              ) : (
+                                <div
+                                  className="rounded-full opacity-60"
+                                  style={{
+                                    width: "70%",
+                                    height: "70%",
+                                    background:
+                                      stoneStyle === "pattern"
+                                        ? `radial-gradient(circle at 30% 30%, ${
+                                            humanColor === "black" ? blackStone : whiteStone
+                                          } 0%, ${
+                                            humanColor === "black" ? blackStone : whiteStone
+                                          } 55%, rgba(0,0,0,0.45) 100%)`
+                                        : humanColor === "black" ? blackStone : whiteStone,
+                                    border:
+                                      stoneStyle === "classic"
+                                        ? "1px solid rgba(0,0,0,0.25)"
+                                        : "none",
+                                  }}
+                                />
+                              )
+                            )}
+
+                            {/* Placed stone */}
                             {renderStone(cell)}
                           </div>
                         );
@@ -278,8 +315,8 @@ export default function Practice() {
                       setTurn("black");
                     }}
                   >
-                    <option value="black">Black (first)</option>
-                    <option value="white">White (second)</option>
+                    <option value="black">Black</option>
+                    <option value="white">White</option>
                   </select>
                 </div>
 
