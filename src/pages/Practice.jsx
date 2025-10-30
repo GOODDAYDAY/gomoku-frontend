@@ -1,8 +1,11 @@
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import SectionCard from "../components/SectionCard";
 import BackgroundAnimation from "../components/BackgroundAnimation";
 import { useSettings } from "../context/SettingsContext";
 import { aiApi } from "../api/ai";
+import { rankingApi } from "../api";
+import { getAuthData, isAuthenticated } from "../utils/auth";
 import { BOARD_DEFAULT_SIZE, findWinningSequence } from "../utils/board";
 
 const N = BOARD_DEFAULT_SIZE;
@@ -24,6 +27,7 @@ export default function Practice() {
   const [style, setStyle] = useState("BALANCE");
   const historyRef = useRef([]); // {row,col,color}
   const [hoverCell, setHoverCell] = useState(null); // [row, col]
+  const navigate = useNavigate();
 
   const isGameOver = winnerCode >= 0;
 
@@ -70,7 +74,8 @@ export default function Practice() {
   const EDGE_PADDING_PCT = STEP_PCT / 2;
   const HITBOX_PCT = STEP_PCT;
   const canInteract = !busy && !isGameOver && turn === humanColor;
-  const boardCursorClass = canInteract ? "cursor-none" : "cursor-not-allowed";
+  // Always hide cursor when hovering board to match GameRoom UX
+  const boardCursorClass = "cursor-none";
 
   const checkWinner = useCallback((b) => {
     const seqB = findWinningSequence(b, "black", 5);
@@ -159,6 +164,31 @@ export default function Practice() {
     setWinnerCode(0);
     outcomeSound(0);
   };
+
+  // Settle results to ranking after game finishes
+  useEffect(() => {
+    if (winnerCode == null || winnerCode < 0) return;
+    if (!isAuthenticated()) return;
+    const { userId } = getAuthData() || {};
+    if (!userId) return;
+
+    // Create a unique matchId for AI games
+    const matchId = `ai-${userId}-${Date.now()}`;
+    const playerWins = (winnerCode === 1 && humanColor === "black") || (winnerCode === 2 && humanColor === "white");
+
+    const settlementData = {
+      matchId,
+      winnerId: winnerCode === 0 ? null : playerWins ? userId : null,
+      loserId: winnerCode === 0 ? null : playerWins ? null : userId,
+      modeType: "CASUAL",
+    };
+
+    rankingApi
+      .settleMatch(settlementData)
+      .catch(() => {
+        // non-blocking; suppress UI errors for background settlement
+      });
+  }, [winnerCode, humanColor]);
 
   const renderStone = (cell) => {
     if (!cell) return null;
@@ -358,6 +388,13 @@ export default function Practice() {
                     Offer Draw
                   </button>
                 </div>
+
+                <button
+                  className="mt-2 px-3 py-1.5 rounded bg-gray-700 text-white hover:bg-gray-800"
+                  onClick={() => navigate("/")}
+                >
+                  Leave Match
+                </button>
               </div>
             </SectionCard>
 
