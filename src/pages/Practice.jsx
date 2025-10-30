@@ -2,6 +2,7 @@ import React, { useCallback, useMemo, useRef, useState, useEffect } from "react"
 import { useNavigate } from "react-router-dom";
 import SectionCard from "../components/SectionCard";
 import BackgroundAnimation from "../components/BackgroundAnimation";
+import Walkthrough from "../components/Walkthrough";
 import { useSettings } from "../context/SettingsContext";
 import { aiApi } from "../api/ai";
 import { rankingApi } from "../api";
@@ -236,6 +237,7 @@ export default function Practice() {
 
               <div className="flex flex-col items-center">
                 <div
+                  data-tour="practice-board"
                   className={`relative aspect-square w-full max-w-[600px] rounded-lg shadow-inner border-2 dark:border-gray-700 ${boardCursorClass}`}
                   style={{ padding: `${EDGE_PADDING_PCT}%`, backgroundColor: boardColor }}
                 >
@@ -343,7 +345,7 @@ export default function Practice() {
                 >
                   Tutorial
                 </button>
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between" data-tour="control-player">
                   <span>You play as</span>
                   <select
                     className="border rounded px-2 py-1 text-sm"
@@ -359,7 +361,7 @@ export default function Practice() {
                   </select>
                 </div>
 
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between" data-tour="control-style">
                   <span>Style</span>
                   <select className="border rounded px-2 py-1 text-sm" value={style} onChange={(e) => setStyle(e.target.value)}>
                     <option value="OFFENSE">Offense</option>
@@ -368,7 +370,7 @@ export default function Practice() {
                   </select>
                 </div>
 
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between" data-tour="control-k">
                   <span>Candidate K</span>
                   <input
                     type="number"
@@ -380,7 +382,7 @@ export default function Practice() {
                   />
                 </div>
 
-                <div className="flex gap-2 mt-2">
+                <div className="flex gap-2 mt-2" data-tour="control-undo-restart">
                   <button className="flex-1 px-3 py-1.5 rounded bg-gray-200 hover:bg-gray-300 disabled:opacity-50" onClick={handleUndo} disabled={busy || isGameOver || historyRef.current.length < 2}>
                     Undo
                   </button>
@@ -389,7 +391,7 @@ export default function Practice() {
                   </button>
                 </div>
 
-                <div className="flex gap-2">
+                <div className="flex gap-2" data-tour="control-surrender-draw">
                   <button className="flex-1 px-3 py-1.5 rounded bg-red-500 text-white hover:bg-red-600 disabled:opacity-50" onClick={handleSurrender} disabled={isGameOver}>
                     Surrender
                   </button>
@@ -469,6 +471,43 @@ export default function Practice() {
           </div>
         </div>
       )}
+
+      {/* First-time walkthrough for Practice */}
+      <Walkthrough
+        storageKey="walkthrough-practice-v1"
+        steps={[
+          {
+            selector: "[data-tour='practice-board']",
+            title: "Board",
+            content: "Place stones on the intersections. First to 5 in a row wins.",
+          },
+          {
+            selector: "[data-tour='control-player']",
+            title: "Choose Side",
+            content: "Play Black (first) or White (second) before starting.",
+          },
+          {
+            selector: "[data-tour='control-style']",
+            title: "AI Style",
+            content: "Offense, Balance or Defense tunes the AI's decision making.",
+          },
+          {
+            selector: "[data-tour='control-k']",
+            title: "Candidate K",
+            content: "How many top moves the AI evaluates before choosing.",
+          },
+          {
+            selector: "[data-tour='control-undo-restart']",
+            title: "Undo & Restart",
+            content: "Undo removes your last move and AI reply. Restart resets the board.",
+          },
+          {
+            selector: "[data-tour='control-surrender-draw']",
+            title: "Surrender & Draw",
+            content: "Concede the game or offer a draw if you wish to end early.",
+          },
+        ]}
+      />
     </div>
   );
 }
