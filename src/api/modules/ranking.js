@@ -17,6 +17,30 @@ export async function getRankingProfile() {
 }
 
 /**
+ * Get ranking profile for a specific user
+ * Tries multiple common backend routes for compatibility.
+ * @param {string|number} userId
+ */
+export async function getRankingProfileById(userId) {
+  const id = String(userId ?? "").trim();
+  if (!id) throw new Error("userId is required");
+  // Preferred route: /api/ranking/profile/{userId}
+  try {
+    const res = await api.get(`/api/ranking/profile/${encodeURIComponent(id)}`);
+    return res?.data || res;
+  } catch (e) {
+    // Fallback: /api/ranking/profile?userId=...
+    try {
+      const res2 = await api.get(`/api/ranking/profile`, { params: { userId: id } });
+      return res2?.data || res2;
+    } catch (e2) {
+      // Final fallback: return null so caller can use leaderboard
+      return null;
+    }
+  }
+}
+
+/**
  * Get top leaderboards (Daily, Weekly, Monthly with top 50 each)
  * @returns {Promise} Object containing daily, weekly, monthly leaderboards
  */
@@ -50,6 +74,7 @@ export async function settleMatch(settlementData) {
 
 export const rankingApi = {
   getRankingProfile,
+  getRankingProfileById,
   getTopLeaderboards,
   getRankingRules,
   settleMatch,
