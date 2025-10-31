@@ -1136,8 +1136,8 @@ export default function GameRoom() {
               {gameError}
             </div>
           )}
-          {/* Inline Players (mobile) */}
-          <div className="mt-3 block lg:hidden text-sm text-gray-700 dark:text-gray-300">
+          {/* Players (inline) */}
+          <div className="mt-3 text-sm text-gray-700 dark:text-gray-300">
             <h3 className="font-semibold mb-1">Players</h3>
             <ul className="space-y-1">
               {uniqueKnownPlayers.length > 0 ? (
@@ -1146,7 +1146,14 @@ export default function GameRoom() {
                   const isSelf = String(id) === String(playerId);
                   return (
                     <li key={id} className="flex items-center justify-between">
-                      <span>{profile.nickname || `Player ${id}`}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleViewProfile(profile.userId)}
+                        className="text-left underline-offset-4 hover:underline focus:underline text-[#003D7C] dark:text-[#FFD166]"
+                        title={`View ${profile.nickname}'s profile`}
+                      >
+                        {profile.nickname || `Player ${id}`}
+                      </button>
                       <span className="text-xs text-gray-500">{isSelf ? "You" : `#${profile.userId}`}</span>
                     </li>
                   );
@@ -1261,6 +1268,17 @@ export default function GameRoom() {
           {/* Game Board */}
           <div className="flex-1 flex flex-col items-center">
             <SectionCard className="w-full bg-white/90 dark:bg-[#0F2538] p-3 sm:p-4 rounded-xl shadow-md flex flex-col items-center">
+              {/* Turn badge (outside board) */}
+              {gameStatus === "PLAYING" && (
+                <div className="mb-2 text-center text-xs font-semibold">
+                  {isMyTurn ? (
+                    <span className="px-3 py-0.5 rounded-full bg-white/90 dark:bg-gray-800/90 border border-gray-300 dark:border-gray-700 text-green-600">Your Turn</span>
+                  ) : (
+                    <span className="px-3 py-0.5 rounded-full bg-white/90 dark:bg-gray-800/90 border border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300">Opponent Turn</span>
+                  )}
+                </div>
+              )}
+
               <div
                 className={`relative aspect-square w-full max-w-[600px] rounded-lg shadow-inner border-2 dark:border-gray-700 ${boardCursorClass}`}
                 style={{
@@ -1268,16 +1286,6 @@ export default function GameRoom() {
                   backgroundColor: boardColor,
                 }}
               >
-                {/* Turn badge */}
-                {gameStatus === "PLAYING" && (
-                  <div className="absolute -top-3 left-1/2 -translate-x-1/2 z-30 px-3 py-0.5 rounded-full text-xs font-semibold shadow-sm bg-white/90 dark:bg-gray-800/90 border border-gray-300 dark:border-gray-700">
-                    {isMyTurn ? (
-                      <span className="text-green-600">Your Turn</span>
-                    ) : (
-                      <span className="text-gray-600 dark:text-gray-300">Opponent Turn</span>
-                    )}
-                  </div>
-                )}
                 <div
                   className="absolute inset-0"
                   style={{
@@ -1459,44 +1467,8 @@ export default function GameRoom() {
             </SectionCard>
           </div>
 
-          {/* Sidebar trimmed; Chat & Emotes moved to modals */}
-          <div className="w-full lg:w-[320px] flex flex-col gap-4">
-            <SectionCard className="bg-white/90 dark:bg-[#0F2538] p-3 rounded-xl shadow-md text-sm text-gray-600 dark:text-gray-300">
-              <h2 className="text-lg font-semibold mb-2">Players</h2>
-              <ul className="space-y-1">
-                {uniqueKnownPlayers.length > 0 ? (
-                  uniqueKnownPlayers.map((id) => {
-                    const profile = resolveProfile(id);
-                    const isSelf = String(id) === String(playerId);
-                    return (
-                      <li
-                        key={id}
-                        className="flex items-center justify-between gap-2"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleViewProfile(profile.userId)}
-                          className="text-left text-[#003D7C] dark:text-[#FFD166] underline-offset-4 hover:underline focus:underline"
-                          title={`View ${profile.nickname}'s profile`}
-                        >
-                          {profile.nickname}
-                        </button>
-                        <span className="text-xs text-gray-500 dark:text-gray-400">
-                          #{profile.userId}
-                          {isSelf ? " • You" : ""}
-                        </span>
-                      </li>
-                    );
-                  })
-                ) : (
-                  <li>No players registered yet.</li>
-                )}
-              </ul>
-              <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-                Status: {lobbyStatus}
-              </p>
-            </SectionCard>
-          </div>
+          {/* Sidebar trimmed; Players now shown inline above. Keeping column for future widgets. */}
+          <div className="w-full lg:w-[320px] flex flex-col gap-4"></div>
         </div>
 
         {/* Draw Request Modal */}
