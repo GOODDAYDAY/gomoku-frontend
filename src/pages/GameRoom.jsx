@@ -15,6 +15,8 @@ import {
   ShieldOff,
   Volume2,
   VolumeX,
+  MessageCircle,
+  Smile,
 } from "lucide-react";
 import {gameApi, lobbyApi, rankingApi, userApi} from "../api";
 import {getAuthData, isAuthenticated} from "../utils/auth";
@@ -169,6 +171,9 @@ export default function GameRoom() {
 
   const [hoverCell, setHoverCell] = useState(null);
   const [isMuted, setIsMuted] = useState(!sound);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [emoteOpen, setEmoteOpen] = useState(false);
+  const [hasUnread, setHasUnread] = useState(false);
   const [micOn, setMicOn] = useState(false);
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
@@ -619,7 +624,10 @@ export default function GameRoom() {
       }
       return next;
     });
-  }, []);
+    if (!entry.isSelf && entry.type === "chat" && !chatOpen) {
+      setHasUnread(true);
+    }
+  }, [chatOpen]);
 
   const remoteAudioRef = useRef(null);
   const playRemoteStream = useCallback((stream) => {
@@ -1165,12 +1173,12 @@ export default function GameRoom() {
 
           <div className="hidden sm:block w-px h-6 bg-gray-300 dark:bg-gray-700" />
 
-          <div className="flex flex-wrap justify-center items-center gap-2 sm:gap-3 text-xs sm:text-sm">
-            <button
-              onClick={handleRequestUndo}
-              disabled={!canInteract || requestingUndo}
-              className="flex items-center justify-center gap-1 px-3 py-1.5 bg-white/80 dark:bg-gray-800/70 border border-gray-400 rounded transition hover:border-[#EF7C00] hover:shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
-            >
+        <div className="flex flex-wrap justify-center items-center gap-2 sm:gap-3 text-xs sm:text-sm">
+          <button
+            onClick={handleRequestUndo}
+            disabled={!canInteract || requestingUndo}
+            className="flex items-center justify-center gap-1 px-3 py-1.5 bg-white/80 dark:bg-gray-800/70 border border-gray-400 rounded transition hover:border-[#EF7C00] hover:shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
+          >
               <RotateCcw size={16} />
               Undo
             </button>
@@ -1200,6 +1208,26 @@ export default function GameRoom() {
                 {restarting ? "Restarting..." : "Restart"}
               </button>
             )}
+          </div>
+          {/* Chat and Emotes launchers */}
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => { setChatOpen(true); setHasUnread(false); }}
+              className="relative p-2 sm:p-2.5 rounded-full bg-white/80 dark:bg-gray-800/70 border border-gray-400 hover:border-[#EF7C00]"
+              title="Open chat"
+            >
+              <MessageCircle size={18} />
+              {hasUnread && (
+                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-red-500" />
+              )}
+            </button>
+            <button
+              onClick={() => setEmoteOpen(true)}
+              className="p-2 sm:p-2.5 rounded-full bg-white/80 dark:bg-gray-800/70 border border-gray-400 hover:border-[#EF7C00]"
+              title="Send emote"
+            >
+              <Smile size={18} />
+            </button>
           </div>
         </div>
 
@@ -1395,66 +1423,8 @@ export default function GameRoom() {
             </SectionCard>
           </div>
 
-          {/* Sidebar */}
+          {/* Sidebar trimmed; Chat & Emotes moved to modals */}
           <div className="w-full lg:w-[320px] flex flex-col gap-4">
-            <SectionCard className="flex flex-col bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-3 sm:p-4 h-[340px]">
-              <h2 className="text-lg font-semibold mb-2">Chat</h2>
-              <div className="flex-1 overflow-y-auto border-b border-gray-300 dark:border-gray-700 pb-2">
-                {messages.map((m, idx) => {
-                  const key = m.id || idx;
-                  const isBlack = gameState?.blackPlayerId && String(m.senderId) === String(gameState.blackPlayerId);
-                  const isWhite = gameState?.whitePlayerId && String(m.senderId) === String(gameState.whitePlayerId);
-                  const colorClass = isBlack
-                    ? "text-[#003D7C]"
-                    : isWhite
-                    ? "text-[#EF7C00]"
-                    : m.isSelf
-                    ? "text-[#2563eb]"
-                    : "text-gray-600 dark:text-gray-300";
-                  return (
-                    <p key={key} className={`text-sm my-1 ${colorClass}`}>
-                      {m.senderLabel || `Player ${m.senderId}`}: {m.text}
-                    </p>
-                  );
-                })}
-              </div>
-              <form
-                onSubmit={handleSendMessage}
-                className="mt-2 flex border rounded-lg overflow-hidden focus-within:ring-1 focus-within:ring-[#EF7C00]"
-              >
-                <input
-                  type="text"
-                  placeholder="Type..."
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  className="flex-1 px-2 py-1 text-sm dark:bg-gray-800 focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  className="bg-[#EF7C00] text-white flex items-center justify-center w-10 hover:bg-[#FFD166]"
-                >
-                  ➤
-                </button>
-              </form>
-            </SectionCard>
-
-            <SectionCard className="bg-white/90 dark:bg-[#0F2538] p-3 rounded-xl shadow-md">
-              <h2 className="text-lg font-semibold mb-2">Emotes</h2>
-              <div className="flex flex-wrap justify-center gap-3">
-                {["😀", "😎", "🔥", "💪", "😡", "🎉", "🤝", "😢", "🤔", "👏"].map(
-                  (emoji) => (
-                    <button
-                      key={emoji}
-                      onClick={() => sendEmote(emoji)}
-                      className="text-2xl transition-transform hover:scale-125"
-                    >
-                      {emoji}
-                    </button>
-                  )
-                )}
-              </div>
-            </SectionCard>
-
             <SectionCard className="bg-white/90 dark:bg-[#0F2538] p-3 rounded-xl shadow-md text-sm text-gray-600 dark:text-gray-300">
               <h2 className="text-lg font-semibold mb-2">Players</h2>
               <ul className="space-y-1">
@@ -1576,8 +1546,62 @@ export default function GameRoom() {
                     Accept Restart
                   </button>
                 </div>
+          </div>
+        </div>
+        )}
+
+        {/* Chat Modal */}
+        {chatOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+            <div className="bg-white dark:bg-[#0F2538] rounded-xl shadow-2xl p-4 w-full max-w-lg mx-4">
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-lg font-semibold">Chat</h3>
+                <button className="px-2 py-1 rounded bg-gray-200 dark:bg-gray-700" onClick={() => { setChatOpen(false); setHasUnread(false); }}>Close</button>
+              </div>
+              <div className="h-64 overflow-y-auto border border-gray-300 dark:border-gray-700 rounded p-2 mb-2 bg-white dark:bg-gray-800">
+                {messages.map((m, idx) => {
+                  const key = m.id || idx;
+                  const isBlack = gameState?.blackPlayerId && String(m.senderId) === String(gameState.blackPlayerId);
+                  const isWhite = gameState?.whitePlayerId && String(m.senderId) === String(gameState.whitePlayerId);
+                  const colorClass = isBlack
+                    ? "text-[#003D7C]"
+                    : isWhite
+                    ? "text-[#EF7C00]"
+                    : m.isSelf
+                    ? "text-[#2563eb]"
+                    : "text-gray-600 dark:text-gray-300";
+                  return (
+                    <p key={key} className={`text-sm my-1 ${colorClass}`}>
+                      {m.senderLabel || `Player ${m.senderId}`}: {m.text}
+                    </p>
+                  );
+                })}
+              </div>
+              <form onSubmit={handleSendMessage} className="flex border rounded-lg overflow-hidden focus-within:ring-1 focus-within:ring-[#EF7C00]">
+                <input type="text" placeholder="Type..." value={input} onChange={(e) => setInput(e.target.value)} className="flex-1 px-2 py-1 text-sm dark:bg-gray-800 focus:outline-none" />
+                <button type="submit" className="bg-[#EF7C00] text-white flex items-center justify-center w-12 hover:bg-[#D66D00]">Send</button>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* Emotes Modal */}
+        {emoteOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+            <div className="bg-white dark:bg-[#0F2538] rounded-xl shadow-2xl p-4 w-full max-w-md mx-4 text-center">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-lg font-semibold">Emotes</h3>
+                <button className="px-2 py-1 rounded bg-gray-200 dark:bg-gray-700" onClick={() => setEmoteOpen(false)}>Close</button>
+              </div>
+              <div className="flex flex-wrap justify-center gap-3 text-3xl">
+                {["😀", "😎", "🔥", "💪", "😡", "🎉", "🤝", "😢", "🤔", "👏"].map((emoji) => (
+                  <button key={emoji} onClick={() => { sendEmote(emoji); setEmoteOpen(false); }} className="transition-transform hover:scale-125">
+                    {emoji}
+                  </button>
+                ))}
               </div>
             </div>
+          </div>
         )}
       </div>
     </div>
