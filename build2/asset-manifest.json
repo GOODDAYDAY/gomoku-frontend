@@ -1,7 +1,7 @@
 {
   "files": {
-    "main.css": "/static/css/main.3756b579.css",
-    "main.js": "/static/js/main.77512c0b.js",
+    "main.css": "/static/css/main.2c1619db.css",
+    "main.js": "/static/js/main.4ae25e36.js",
     "static/media/Sweet Talks - Limujii.mp3": "/static/media/Sweet Talks - Limujii.3af001edc88a501de315.mp3",
     "static/media/Follow The Sun - Luke Bergs & Waesto.mp3": "/static/media/Follow The Sun - Luke Bergs & Waesto.524c47f2f677d5c70da5.mp3",
     "static/media/Last Summer - Aylex.mp3": "/static/media/Last Summer - Aylex.6a2158fc7376c4a6629c.mp3",
@@ -18,11 +18,11 @@
     "static/media/Edge of Motion - Aetheric.mp3": "/static/media/Edge of Motion - Aetheric.fee2858b56bbf413c7b4.mp3",
     "static/media/Snap Crackle - Aetheric.mp3": "/static/media/Snap Crackle - Aetheric.99703727f3136d4d664a.mp3",
     "index.html": "/index.html",
-    "main.3756b579.css.map": "/static/css/main.3756b579.css.map",
-    "main.77512c0b.js.map": "/static/js/main.77512c0b.js.map"
+    "main.2c1619db.css.map": "/static/css/main.2c1619db.css.map",
+    "main.4ae25e36.js.map": "/static/js/main.4ae25e36.js.map"
   },
   "entrypoints": [
-    "static/css/main.3756b579.css",
-    "static/js/main.77512c0b.js"
+    "static/css/main.2c1619db.css",
+    "static/js/main.4ae25e36.js"
   ]
 }
