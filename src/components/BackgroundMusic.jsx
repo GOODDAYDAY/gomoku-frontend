@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSettings } from "../context/SettingsContext";
 
 export default function BackgroundMusic() {
-  const { music } = useSettings();
+  const { music, musicVolume } = useSettings();
   const audioRef = useRef(null);
   const [currentIndex, setCurrentIndex] = useState(0);
 
@@ -20,7 +20,7 @@ export default function BackgroundMusic() {
     const audio = audioRef.current;
     if (!audio) return;
 
-    audio.volume = 0.35;
+    audio.volume = Math.min(1, Math.max(0, musicVolume ?? 0.3));
 
     // Auto-switch when track ends
     const handleEnded = () => {
@@ -41,7 +41,7 @@ export default function BackgroundMusic() {
       audio.removeEventListener("ended", handleEnded);
       document.removeEventListener("click", tryPlay);
     };
-  }, [music, currentIndex, tracks.length]);
+  }, [music, musicVolume, currentIndex, tracks.length]);
 
   if (tracks.length === 0) return null;
 

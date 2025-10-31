@@ -72,6 +72,10 @@ export default function Settings() {
           <AudioToggle label="Sound Effects" value={sound} onChange={setSound} />
           <AudioToggle label="Background Music" value={music} onChange={setMusic} />
         </div>
+        <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-6">
+          <VolumeSlider label="SFX Volume" storageKey="sfx-volume" settingsKey="sfxVolume" />
+          <VolumeSlider label="Music Volume" storageKey="music-volume" settingsKey="musicVolume" />
+        </div>
       </SectionCard>
 
       {/* APPEARANCE SETTINGS */}
@@ -183,6 +187,29 @@ function AudioToggle({ label, value, onChange }) {
     <div className="flex flex-col items-center justify-center bg-gray-100/40 dark:bg-gray-700/40 rounded-lg py-3 px-3 hover:bg-gray-200/50 dark:hover:bg-gray-700/60 transition-all duration-300">
       <span className="text-sm font-medium mb-2">{label}</span>
       <Toggle checked={value} onChange={onChange} />
+    </div>
+  );
+}
+
+/* 🔊 Volume Slider */
+function VolumeSlider({ label, storageKey, settingsKey }) {
+  const ctx = useSettings();
+  const value = Math.round(((ctx[settingsKey] ?? 0.3) * 100));
+  const onInput = (e) => {
+    const v = Math.min(100, Math.max(0, Number(e.target.value) || 0));
+    const f = v / 100;
+    if (settingsKey && typeof ctx[`set${settingsKey.charAt(0).toUpperCase()}${settingsKey.slice(1)}`] === 'function') {
+      ctx[`set${settingsKey.charAt(0).toUpperCase()}${settingsKey.slice(1)}`](f);
+    }
+    localStorage.setItem(storageKey, String(f));
+  };
+  return (
+    <div className="flex flex-col">
+      <div className="flex items-center justify-between mb-1">
+        <span className="text-sm font-medium">{label}</span>
+        <span className="text-xs text-gray-600 dark:text-gray-300">{value}%</span>
+      </div>
+      <input type="range" min="0" max="100" value={value} onChange={onInput} className="w-full accent-[#EF7C00]" />
     </div>
   );
 }
