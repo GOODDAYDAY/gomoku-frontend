@@ -1165,104 +1165,7 @@ export default function GameRoom() {
           </div>
         </SectionCard>
 
-        {/* Controls Bar */}
-        <div className="sticky top-0 z-20 w-full bg-white/80 dark:bg-[#0F2538]/80 backdrop-blur rounded-b-xl shadow-sm p-3 flex flex-wrap justify-center items-center gap-3 sm:gap-4">
-          <div className="flex items-center gap-2 sm:gap-3">
-            <button
-              onClick={() => {
-                if (micOn) {
-                  rtcRef.current?.setMic(false);
-                  setMicOn(false);
-                  toast.info("Voice channel disabled.");
-                } else {
-                  rtcRef.current?.setMic(true);
-                  setMicOn(true);
-                  toast.success("Voice channel enabled.");
-                }
-              }}
-              className={`p-2 sm:p-2.5 rounded-full transition ${
-                micOn ? "bg-[#EF7C00] text-white" : "bg-gray-300 dark:bg-gray-700"
-              }`}
-              title={micOn ? "Mute microphone" : "Enable microphone"}
-            >
-              {micOn ? <Mic size={18} /> : <MicOff size={18} />}
-            </button>
-            {useLiveKitFlag && (
-              <span className="text-xs sm:text-sm px-2 py-1 rounded bg-gray-200 dark:bg-gray-700">
-                Voice: {voiceConnected ? "Connected" : "Connecting"} {micEnabled ? "(Mic On)" : "(Mic Off)"}
-              </span>
-            )}
-
-            <button
-              onClick={() => setIsMuted(!isMuted)}
-              className={`p-2 sm:p-2.5 rounded-full transition ${
-                isMuted ? "bg-gray-300 dark:bg-gray-700" : "bg-[#EF7C00] text-white"
-              }`}
-              title={isMuted ? "Enable sound" : "Mute sound"}
-            >
-              {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-            </button>
-          </div>
-
-          <div className="hidden sm:block w-px h-6 bg-gray-300 dark:bg-gray-700" />
-
-        <div className="flex flex-wrap justify-center items-center gap-2 sm:gap-3 text-xs sm:text-sm">
-          <button
-            onClick={handleRequestUndo}
-            disabled={!canInteract || requestingUndo}
-            className="flex items-center justify-center gap-1 px-3 py-1.5 bg-white/80 dark:bg-gray-800/70 border border-gray-400 rounded transition hover:border-[#EF7C00] hover:shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-              <RotateCcw size={16} />
-              Undo
-            </button>
-            <button
-              onClick={handleProposeDraw}
-              disabled={!canInteract || proposingDraw}
-              className="flex items-center justify-center gap-1 px-3 py-1.5 bg-white/80 dark:bg-gray-800/70 border border-gray-400 rounded transition hover:border-[#EF7C00] hover:shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              <Handshake size={16} />
-              Draw
-            </button>
-            <button
-              onClick={handleSurrender}
-              disabled={surrendering || !canInteract}
-              className="flex items-center justify-center gap-1 px-3 py-1.5 bg-white/80 dark:bg-gray-800/70 border border-gray-400 rounded transition hover:border-[#EF7C00] hover:shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              <ShieldOff size={16} />
-              Surrender
-            </button>
-            {gameStatus === "FINISHED" && (
-              <button
-                onClick={handleRestartGame}
-                disabled={restarting}
-                className="flex items-center justify-center gap-1 px-3 py-1.5 bg-white/80 dark:bg-gray-800/70 border border-gray-400 rounded transition hover:border-[#EF7C00] hover:shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                <RefreshCcw size={16} />
-                {restarting ? "Restarting..." : "Restart"}
-              </button>
-            )}
-          </div>
-          {/* Chat and Emotes launchers */}
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => { setChatOpen(true); setHasUnread(false); }}
-              className="relative p-2 sm:p-2.5 rounded-full bg-white/80 dark:bg-gray-800/70 border border-gray-400 hover:border-[#EF7C00]"
-              title="Open chat"
-            >
-              <MessageCircle size={18} />
-              {hasUnread && (
-                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-red-500" />
-              )}
-            </button>
-            <button
-              onClick={() => setEmoteOpen(true)}
-              className="p-2 sm:p-2.5 rounded-full bg-white/80 dark:bg-gray-800/70 border border-gray-400 hover:border-[#EF7C00]"
-              title="Send emote"
-            >
-              <Smile size={18} />
-            </button>
-          </div>
-        </div>
+        {/* Controls Bar removed to de-clutter; controls moved to panes below */}
 
         <div className="flex flex-col lg:flex-row gap-6 w-full max-w-6xl mt-6 px-3">
           {/* Left Column (desktop): compact room + players */}
@@ -1297,6 +1200,30 @@ export default function GameRoom() {
                   {readying ? "Updating..." : playerReady ? "Ready ✅" : "Ready Up"}
                 </button>
                 <button onClick={handleLeaveRoom} className="px-3 py-1.5 rounded-md text-sm font-semibold bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700">Leave</button>
+              </div>
+
+              {/* Comms + actions */}
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <button onClick={() => { if (micOn) { rtcRef.current?.setMic(false); setMicOn(false); toast.info("Voice channel disabled."); } else { rtcRef.current?.setMic(true); setMicOn(true); toast.success("Voice channel enabled."); } }} className={`flex items-center justify-center gap-2 px-3 py-1.5 rounded border ${micOn ? 'bg-[#EF7C00] text-white' : 'bg-white dark:bg-gray-800'}`}>
+                  {micOn ? <Mic size={16}/> : <MicOff size={16}/>}<span>Mic</span>
+                </button>
+                <button onClick={() => setIsMuted(!isMuted)} className={`flex items-center justify-center gap-2 px-3 py-1.5 rounded border ${isMuted ? 'bg-white dark:bg-gray-800' : 'bg-[#EF7C00] text-white'}`}>
+                  {isMuted ? <VolumeX size={16}/> : <Volume2 size={16}/>}<span>Speaker</span>
+                </button>
+                <button onClick={handleRequestUndo} disabled={!canInteract || requestingUndo} className="flex items-center justify-center gap-2 px-3 py-1.5 rounded border disabled:opacity-60">
+                  <RotateCcw size={16}/><span>Undo</span>
+                </button>
+                <button onClick={handleProposeDraw} disabled={!canInteract || proposingDraw} className="flex items-center justify-center gap-2 px-3 py-1.5 rounded border disabled:opacity-60">
+                  <Handshake size={16}/><span>Draw</span>
+                </button>
+                <button onClick={handleSurrender} disabled={surrendering || !canInteract} className="flex items-center justify-center gap-2 px-3 py-1.5 rounded border disabled:opacity-60 col-span-2">
+                  <ShieldOff size={16}/><span>Surrender</span>
+                </button>
+                {gameStatus === 'FINISHED' && (
+                  <button onClick={handleRestartGame} disabled={restarting} className="flex items-center justify-center gap-2 px-3 py-1.5 rounded border disabled:opacity-60 col-span-2">
+                    <RefreshCcw size={16}/><span>{restarting ? 'Restarting...' : 'Restart'}</span>
+                  </button>
+                )}
               </div>
             </SectionCard>
           </div>
@@ -1503,49 +1430,39 @@ export default function GameRoom() {
             </SectionCard>
           </div>
 
-          {/* Right Column (desktop): communications/controls */}
+          {/* Right Column (desktop): chat + emotes always visible */}
           <div className="hidden lg:flex lg:w-[320px]">
-            <SectionCard className="w-full bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-3">
-              <div className="flex flex-col gap-3">
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => {
-                      if (micOn) { rtcRef.current?.setMic(false); setMicOn(false); toast.info("Voice channel disabled."); }
-                      else { rtcRef.current?.setMic(true); setMicOn(true); toast.success("Voice channel enabled."); }
-                    }}
-                    className={`p-2 rounded-full ${micOn ? "bg-[#EF7C00] text-white" : "bg-gray-300 dark:bg-gray-700"}`}
-                    title={micOn ? "Mute microphone" : "Enable microphone"}
-                  >
-                    {micOn ? <Mic size={18} /> : <MicOff size={18} />}
-                  </button>
-                  <button
-                    onClick={() => setIsMuted(!isMuted)}
-                    className={`p-2 rounded-full ${isMuted ? "bg-gray-300 dark:bg-gray-700" : "bg-[#EF7C00] text-white"}`}
-                    title={isMuted ? "Enable sound" : "Mute sound"}
-                  >
-                    {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-                  </button>
+            <div className="w-full flex flex-col gap-4">
+              <SectionCard className="w-full bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-3">
+                <h2 className="text-lg font-semibold mb-2">Chat</h2>
+                <div className="h-64 overflow-y-auto border border-gray-300 dark:border-gray-700 rounded p-2 mb-2 bg-white dark:bg-gray-800">
+                  {messages.map((m, idx) => {
+                    const key = m.id || idx;
+                    const isBlack = gameState?.blackPlayerId && String(m.senderId) === String(gameState.blackPlayerId);
+                    const isWhite = gameState?.whitePlayerId && String(m.senderId) === String(gameState.whitePlayerId);
+                    const colorClass = isBlack ? 'text-[#003D7C]' : isWhite ? 'text-[#EF7C00]' : m.isSelf ? 'text-[#2563eb]' : 'text-gray-600 dark:text-gray-300';
+                    return (
+                      <p key={key} className={`text-sm my-1 ${colorClass}`}>
+                        {m.senderLabel || `Player ${m.senderId}`}: {m.text}
+                      </p>
+                    );
+                  })}
                 </div>
+                <form onSubmit={handleSendMessage} className="flex border rounded-lg overflow-hidden focus-within:ring-1 focus-within:ring-[#EF7C00]">
+                  <input type="text" placeholder="Type..." value={input} onChange={(e) => setInput(e.target.value)} className="flex-1 px-2 py-1 text-sm dark:bg-gray-800 focus:outline-none" />
+                  <button type="submit" className="bg-[#EF7C00] text-white flex items-center justify-center w-12 hover:bg-[#D66D00]">Send</button>
+                </form>
+              </SectionCard>
 
-                <div className="flex flex-wrap gap-2">
-                  <button onClick={handleRequestUndo} disabled={!canInteract || requestingUndo} className="px-3 py-1.5 border rounded">Undo</button>
-                  <button onClick={handleProposeDraw} disabled={!canInteract || proposingDraw} className="px-3 py-1.5 border rounded">Draw</button>
-                  <button onClick={handleSurrender} disabled={surrendering || !canInteract} className="px-3 py-1.5 border rounded">Surrender</button>
-                  {gameStatus === "FINISHED" && (
-                    <button onClick={handleRestartGame} disabled={restarting} className="px-3 py-1.5 border rounded">{restarting ? "Restarting..." : "Restart"}</button>
-                  )}
+              <SectionCard className="w-full bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-3 text-center">
+                <h2 className="text-lg font-semibold mb-2">Emotes</h2>
+                <div className="flex flex-wrap justify-center gap-3 text-2xl">
+                  {["😀","😎","🔥","💪","😡","🎉","🤝","😢","🤔","👏"].map((emoji) => (
+                    <button key={emoji} onClick={() => sendEmote(emoji)} className="transition-transform hover:scale-125">{emoji}</button>
+                  ))}
                 </div>
-
-                <div className="flex items-center gap-2">
-                  <button onClick={() => { setChatOpen(true); setHasUnread(false); }} className="p-2 rounded-full border" title="Open chat">
-                    <MessageCircle size={18} />
-                  </button>
-                  <button onClick={() => setEmoteOpen(true)} className="p-2 rounded-full border" title="Send emote">
-                    <Smile size={18} />
-                  </button>
-                </div>
-              </div>
-            </SectionCard>
+              </SectionCard>
+            </div>
           </div>
         </div>
 
