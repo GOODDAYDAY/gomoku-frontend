@@ -31,6 +31,7 @@ export default function Navbar() {
     { name: "Leaderboard", path: "/leaderboard" },
     { name: "Settings", path: "/settings" },
     { name: "Profile", path: "/profile" },
+    { name: "About Us", path: "/credits" },
   ];
 
   const handleLoginClick = async () => {
