@@ -260,6 +260,14 @@ export default function Practice() {
                     className={`relative aspect-square w-full rounded-lg shadow-inner border-2 dark:border-gray-700 ${boardCursorClass}`}
                     style={{ padding: `${EDGE_PADDING_PCT}%`, backgroundColor: boardColor }}
                   >
+                    {/* Turn badge */}
+                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 z-30 px-3 py-0.5 rounded-full text-xs font-semibold shadow-sm bg-white/90 dark:bg-gray-800/90 border border-gray-300 dark:border-gray-700">
+                      {turn === humanColor ? (
+                        <span className="text-green-600">Your Turn</span>
+                      ) : (
+                        <span className="text-gray-600 dark:text-gray-300">AI Turn</span>
+                      )}
+                    </div>
                   <div
                     className="absolute inset-0"
                     style={{
