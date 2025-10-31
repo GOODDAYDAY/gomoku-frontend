@@ -30,6 +30,8 @@ export default function Practice() {
   const [hoverCell, setHoverCell] = useState(null); // [row, col]
   const [showTutorial, setShowTutorial] = useState(false);
   const [lastAiMove, setLastAiMove] = useState(null); // {x,y}
+  const [controlsOpen, setControlsOpen] = useState(true);
+  const [infoOpen, setInfoOpen] = useState(true);
   const navigate = useNavigate();
 
   const isGameOver = winnerCode >= 0;
@@ -65,6 +67,15 @@ export default function Practice() {
     const brightness = (r * 299 + g * 587 + b * 114) / 1000;
     return brightness < 140;
   }
+
+  // Collapse side panels on small screens by default
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1023px)');
+    if (mq.matches) {
+      setControlsOpen(false);
+      setInfoOpen(false);
+    }
+  }, []);
 
   // Board visuals like GameRoom
   const boardLineColor = useMemo(
@@ -239,11 +250,12 @@ export default function Practice() {
               {error && <div className="text-red-500 text-sm mb-2 text-center">{error}</div>}
 
               <div className="flex flex-col items-center">
-                <div
-                  data-tour="practice-board"
-                  className={`relative aspect-square w-full max-w-[600px] rounded-lg shadow-inner border-2 dark:border-gray-700 ${boardCursorClass}`}
-                  style={{ padding: `${EDGE_PADDING_PCT}%`, backgroundColor: boardColor }}
-                >
+                <div className="relative" style={{ width: 'min(600px, min(92vw, 70vh))' }}>
+                  <div
+                    data-tour="practice-board"
+                    className={`relative aspect-square w-full rounded-lg shadow-inner border-2 dark:border-gray-700 ${boardCursorClass}`}
+                    style={{ padding: `${EDGE_PADDING_PCT}%`, backgroundColor: boardColor }}
+                  >
                   <div
                     className="absolute inset-0"
                     style={{
@@ -335,6 +347,7 @@ export default function Practice() {
                       </div>
                     </div>
                   )}
+                  </div>
                 </div>
 
                 <div className="flex justify-between mt-3 w-full max-w-[600px] text-sm sm:text-base font-semibold">
@@ -346,9 +359,18 @@ export default function Practice() {
           </div>
 
           {/* Controls sidebar */}
-          <div className="w-full lg:w-[320px] flex flex-col gap-4">
-            <SectionCard className="bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-4">
-              <h2 className="text-lg font-semibold mb-2">Game Controls</h2>
+          <div className="w-full lg:w-[320px] flex flex-col gap-3">
+            <SectionCard className="bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-3 sm:p-4">
+              <div className="flex items-center justify-between mb-2">
+                <h2 className="text-base sm:text-lg font-semibold">Game Controls</h2>
+                <button
+                  className="px-2 py-1 text-xs rounded bg-gray-200 dark:bg-gray-700"
+                  onClick={() => setControlsOpen((v) => !v)}
+                >
+                  {controlsOpen ? 'Hide' : 'Show'}
+                </button>
+              </div>
+              {controlsOpen && (
               <div className="flex flex-col gap-2">
                 <button
                   className="self-end mb-2 px-3 py-1.5 rounded bg-[#4B8CD9] text-white hover:bg-[#3a77bf]"
@@ -418,14 +440,25 @@ export default function Practice() {
                   Leave Match
                 </button>
               </div>
+              )}
             </SectionCard>
 
-            <SectionCard className="bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-4">
-              <h2 className="text-lg font-semibold mb-2">How it works</h2>
-              <p className="text-sm text-gray-600 dark:text-gray-300">
-                Play against an AI that searches the whole board for immediate wins/blocks and scores all empty positions.
-                Use Style and Candidate K to fine-tune its behavior. Undo removes your last move and the AI reply.
-              </p>
+            <SectionCard className="bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-3 sm:p-4">
+              <div className="flex items-center justify-between mb-2">
+                <h2 className="text-base sm:text-lg font-semibold">How it works</h2>
+                <button
+                  className="px-2 py-1 text-xs rounded bg-gray-200 dark:bg-gray-700"
+                  onClick={() => setInfoOpen((v) => !v)}
+                >
+                  {infoOpen ? 'Hide' : 'Show'}
+                </button>
+              </div>
+              {infoOpen && (
+                <p className="text-sm text-gray-600 dark:text-gray-300">
+                  Play against an AI that searches the whole board for immediate wins/blocks and scores all empty positions.
+                  Use Style and Candidate K to fine-tune its behavior. Undo removes your last move and the AI reply.
+                </p>
+              )}
             </SectionCard>
           </div>
         </div>
