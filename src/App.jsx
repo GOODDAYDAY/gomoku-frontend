@@ -6,7 +6,7 @@ import "react-toastify/dist/ReactToastify.css";
 import {SettingsProvider} from "./context/SettingsContext";
 import {LoaderProvider} from "./context/LoaderContext";
 import Navbar from "./components/Navbar";
-import GlobalWalkthrough from "./components/GlobalWalkthrough";
+// import GlobalWalkthrough from "./components/GlobalWalkthrough";
 import InstallPrompt from "./components/InstallPrompt";
 import BackgroundMusic from "./components/BackgroundMusic";
 import SoundEffectsBridge from "./components/SoundEffectsBridge";
@@ -33,7 +33,7 @@ export default function App() {
           <AppContent />
           <BackgroundMusic />
           <SoundEffectsBridge />
-          <InstallPrompt />
+          {/* Install prompt only shown on Home via AppContent */}
           <ToastContainer
             position="top-left"
             autoClose={3000}
@@ -99,7 +99,10 @@ function AppContent() {
                 {!(location.pathname.startsWith('/room') || location.pathname.startsWith('/practice')) && (
                   <Navbar />
                 )}
-                <GlobalWalkthrough />
+                {/* Walkthrough disabled (Option A) */}
+                {/* <GlobalWalkthrough /> */}
+                {/* Show install prompt only on Home */}
+                {location.pathname === '/' && <InstallPrompt />}
                 <Routes>
                   <Route
                     path="/leaderboard"
