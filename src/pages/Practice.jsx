@@ -16,7 +16,7 @@ function toIntBoard(board) {
 }
 
 export default function Practice() {
-  const { boardColor, blackStone, whiteStone, stoneStyle, blackEmoji, whiteEmoji, sound } = useSettings();
+  const { boardColor, blackStone, whiteStone, stoneStyle, blackEmoji, whiteEmoji, sound, sfxVolume } = useSettings();
 
   const [board, setBoard] = useState(() => Array.from({ length: N }, () => Array(N).fill(null)));
   const [turn, setTurn] = useState("black");
@@ -47,14 +47,18 @@ export default function Practice() {
 
   const placeSound = useCallback(() => {
     if (!sound) return;
-    new Audio("/sounds/pop.mp3").play().catch(() => {});
-  }, [sound]);
+    const a = new Audio("/sounds/pop.mp3");
+    a.volume = Math.min(1, Math.max(0, sfxVolume ?? 0.3));
+    a.play().catch(() => {});
+  }, [sound, sfxVolume]);
 
   const outcomeSound = useCallback((winner) => {
     if (!sound) return;
     const src = winner === 0 ? "/sounds/victory.mp3" : winner === (humanColor === "black" ? 1 : 2) ? "/sounds/victory.mp3" : "/sounds/lose.mp3";
-    new Audio(src).play().catch(() => {});
-  }, [sound, humanColor]);
+    const a = new Audio(src);
+    a.volume = Math.min(1, Math.max(0, sfxVolume ?? 0.3));
+    a.play().catch(() => {});
+  }, [sound, sfxVolume, humanColor]);
 
   function hexToRgb(hex) {
     const normalized = String(hex || "").replace("#", "");

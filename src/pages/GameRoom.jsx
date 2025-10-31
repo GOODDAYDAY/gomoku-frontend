@@ -127,6 +127,7 @@ export default function GameRoom() {
     blackEmoji,
     whiteEmoji,
     sound,
+    sfxVolume,
   } = useSettings();
   const location = useLocation();
   const navigate = useNavigate();
@@ -743,7 +744,8 @@ export default function GameRoom() {
         : "/sounds/lose.mp3";
 
     const outcomeAudio = new Audio(audioSrc);
-    outcomeAudio.volume = playerWon ? 0.7 : 0.55;
+    const base = Math.min(1, Math.max(0, sfxVolume ?? 0.3));
+    outcomeAudio.volume = playerWon ? Math.min(1, base + 0.4) : Math.min(1, base + 0.25);
     outcomeAudio.play().catch(() => {});
   }, [winnerCode, playerColor, sound, isMuted]);
 
@@ -850,7 +852,9 @@ export default function GameRoom() {
       setGameState(state);
       refreshGameState();
       if (!isMuted && sound) {
-        new Audio("/sounds/place.wav").play().catch(() => {});
+        const a = new Audio("/sounds/place.wav");
+        a.volume = Math.min(1, Math.max(0, sfxVolume ?? 0.3));
+        a.play().catch(() => {});
       }
     } catch (err) {
       toast.error(err?.message || "Move failed.");

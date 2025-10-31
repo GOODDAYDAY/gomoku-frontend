@@ -10,6 +10,14 @@ export function SettingsProvider({ children }) {
   const [music, setMusic] = useState(
     () => localStorage.getItem("music-enabled") === "1"
   );
+  const [sfxVolume, setSfxVolume] = useState(() => {
+    const v = parseFloat(localStorage.getItem("sfx-volume"));
+    return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.3;
+  });
+  const [musicVolume, setMusicVolume] = useState(() => {
+    const v = parseFloat(localStorage.getItem("music-volume"));
+    return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.3;
+  });
 
   const [boardColor, setBoardColor] = useState(
     () => localStorage.getItem("board-color") || "#F3F4F6"
@@ -43,6 +51,12 @@ export function SettingsProvider({ children }) {
   useEffect(() => {
     localStorage.setItem("music-enabled", music ? "1" : "0");
   }, [music]);
+  useEffect(() => {
+    localStorage.setItem("sfx-volume", String(sfxVolume));
+  }, [sfxVolume]);
+  useEffect(() => {
+    localStorage.setItem("music-volume", String(musicVolume));
+  }, [musicVolume]);
 
   useEffect(() => {
     localStorage.setItem("board-color", boardColor);
@@ -76,6 +90,10 @@ export function SettingsProvider({ children }) {
       setSound,
       music,
       setMusic,
+      sfxVolume,
+      setSfxVolume,
+      musicVolume,
+      setMusicVolume,
       boardColor,
       setBoardColor,
       blackStone,
@@ -93,6 +111,8 @@ export function SettingsProvider({ children }) {
       dark,
       sound,
       music,
+      sfxVolume,
+      musicVolume,
       boardColor,
       blackStone,
       whiteStone,
