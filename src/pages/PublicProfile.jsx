@@ -3,7 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import SectionCard from "../components/SectionCard";
 import BackgroundAnimation from "../components/BackgroundAnimation";
 import { fetchLeaderboard } from "../api/leaderboard";
-import { userApi } from "../api";
+import { userApi, rankingApi } from "../api";
 import {
   createEmptyStats,
   mapUserStats,
@@ -149,8 +149,12 @@ function formatDate(value) {
 
 function getFlag(code) {
   if (!code) return "";
+  const trimmed = String(code).trim();
+  // Only render a flag when a 2-letter country code is provided
+  if (!/^[A-Za-z]{2}$/.test(trimmed)) return "";
+  const upper = trimmed.toUpperCase();
   try {
-    return String.fromCodePoint(...[...code.toUpperCase()].map((c) => 127397 + c.charCodeAt()));
+    return String.fromCodePoint(...[...upper].map((c) => 127397 + c.charCodeAt()));
   } catch (error) {
     return "";
   }
@@ -200,7 +204,7 @@ export default function PublicProfile() {
       setLoading(true);
       setError("");
       try {
-        const [profileData, leaderboardData] = await Promise.all([
+        const [profileData, rankingData, leaderboardData] = await Promise.all([
           userApi.fetchPublicProfile(normalizedId).catch((err) => {
             const status = err?.status ?? err?.data?.status;
             if (
@@ -213,6 +217,7 @@ export default function PublicProfile() {
             }
             return Promise.reject(err);
           }),
+          rankingApi.getRankingProfileById(normalizedId).catch(() => null),
           fetchLeaderboard("Season").catch((err) => {
             if (
               err?.status === 404 ||
@@ -234,10 +239,16 @@ export default function PublicProfile() {
           fallbackNickname
         );
 
-        const entries = extractLeaderboardEntries(leaderboardData);
-        const leaderboardEntry = entries.find((entry) =>
-          matchesPlayer(entry, baseProfile.userId)
-        );
+        // Prefer direct ranking profile for stats; fallback to leaderboard
+        let leaderboardEntry = null;
+        if (rankingData && typeof rankingData === "object") {
+          // Normalize into a leaderboard-like entry for mapUserStats
+          leaderboardEntry = rankingData.data || rankingData;
+        }
+        if (!leaderboardEntry) {
+          const entries = extractLeaderboardEntries(leaderboardData);
+          leaderboardEntry = entries.find((entry) => matchesPlayer(entry, baseProfile.userId));
+        }
 
         const mergedProfile = mergeProfileWithLeaderboard(
           baseProfile,
@@ -349,7 +360,11 @@ export default function PublicProfile() {
               </span>
               {profileInfo?.country && (
                 <span className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                  {getFlag(profileInfo.country)} {profileInfo.country}
+                  {/* Render flag only for ISO codes; otherwise just show the country name */}
+                  {getFlag(profileInfo.country) && (
+                    <span className="mr-1">{getFlag(profileInfo.country)}</span>
+                  )}
+                  {profileInfo.country}
                 </span>
               )}
             </div>
@@ -388,7 +403,7 @@ export default function PublicProfile() {
           </div>
         </SectionCard>
 
-        <SectionCard className="w-full max-w-3xl mb-8 bg-white dark:bg-[#0F2538] shadow-lg rounded-xl p-6 text-sm text-gray-600 dark:text-gray-300">
+        {/* <SectionCard className="w-full max-w-3xl mb-8 bg-white dark:bg-[#0F2538] shadow-lg rounded-xl p-6 text-sm text-gray-600 dark:text-gray-300">
           <h2 className="text-lg font-semibold mb-3 text-[#003D7C] dark:text-[#FFD166]">About this player</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -404,7 +419,7 @@ export default function PublicProfile() {
               <p>{profileInfo?.bio ? profileInfo.bio : "No bio shared yet."}</p>
             </div>
           </div>
-        </SectionCard>
+        </SectionCard> */}
 
         <button
           onClick={() => navigate(-1)}
