@@ -665,10 +665,11 @@ export default function GameRoom() {
         onMicChanged: (on) => setMicEnabled(!!on),
         onChat: ({ senderId, message, sentAt }) => {
           const isSelf = String(senderId) === String(playerId);
+          const profile = resolveProfile(String(senderId));
           appendMessage({
             id: `chat:${senderId}:${sentAt}`,
             senderId,
-            senderLabel: isSelf ? "You" : `Player ${senderId}`,
+            senderLabel: isSelf ? "You" : (profile?.nickname || `Player ${senderId}`),
             text: message || "",
             type: "chat",
             sentAt,
@@ -691,10 +692,11 @@ export default function GameRoom() {
         token,
         onChat: ({ senderId, message, sentAt }) => {
           const isSelf = String(senderId) === String(playerId);
+          const profile = resolveProfile(String(senderId));
           appendMessage({
             id: `chat:${senderId}:${sentAt}`,
             senderId,
-            senderLabel: isSelf ? "You" : `Player ${senderId}`,
+            senderLabel: isSelf ? "You" : (profile?.nickname || `Player ${senderId}`),
             text: message || "",
             type: "chat",
             sentAt,
@@ -714,7 +716,7 @@ export default function GameRoom() {
       setVoiceConnected(false);
       setMicEnabled(false);
     };
-  }, [appendMessage, playerId, roomId, showEmote, playRemoteStream]);
+  }, [appendMessage, playerId, roomId, showEmote, playRemoteStream, resolveProfile]);
 
   useEffect(() => {
     if (winnerCode == null || winnerCode < 0) {
@@ -1134,6 +1136,26 @@ export default function GameRoom() {
               {gameError}
             </div>
           )}
+          {/* Inline Players (mobile) */}
+          <div className="mt-3 block lg:hidden text-sm text-gray-700 dark:text-gray-300">
+            <h3 className="font-semibold mb-1">Players</h3>
+            <ul className="space-y-1">
+              {uniqueKnownPlayers.length > 0 ? (
+                uniqueKnownPlayers.map((id) => {
+                  const profile = resolveProfile(id);
+                  const isSelf = String(id) === String(playerId);
+                  return (
+                    <li key={id} className="flex items-center justify-between">
+                      <span>{profile.nickname || `Player ${id}`}</span>
+                      <span className="text-xs text-gray-500">{isSelf ? "You" : `#${profile.userId}`}</span>
+                    </li>
+                  );
+                })
+              ) : (
+                <li>No players yet.</li>
+              )}
+            </ul>
+          </div>
         </SectionCard>
 
         {/* Controls Bar */}
@@ -1246,6 +1268,16 @@ export default function GameRoom() {
                   backgroundColor: boardColor,
                 }}
               >
+                {/* Turn badge */}
+                {gameStatus === "PLAYING" && (
+                  <div className="absolute -top-3 left-1/2 -translate-x-1/2 z-30 px-3 py-0.5 rounded-full text-xs font-semibold shadow-sm bg-white/90 dark:bg-gray-800/90 border border-gray-300 dark:border-gray-700">
+                    {isMyTurn ? (
+                      <span className="text-green-600">Your Turn</span>
+                    ) : (
+                      <span className="text-gray-600 dark:text-gray-300">Opponent Turn</span>
+                    )}
+                  </div>
+                )}
                 <div
                   className="absolute inset-0"
                   style={{
