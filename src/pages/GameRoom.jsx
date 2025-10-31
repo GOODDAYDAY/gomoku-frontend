@@ -1044,7 +1044,7 @@ export default function GameRoom() {
           Game Room
         </h1>
 
-        <SectionCard className="w-full max-w-5xl mb-4 bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-4 sm:p-6">
+        <SectionCard className="w-full max-w-5xl mb-4 bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-4 sm:p-6 lg:hidden">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 text-sm sm:text-base">
             <div>
               <div className="flex items-center gap-2 mb-2">
@@ -1136,8 +1136,8 @@ export default function GameRoom() {
               {gameError}
             </div>
           )}
-          {/* Players (inline) */}
-          <div className="mt-3 text-sm text-gray-700 dark:text-gray-300">
+          {/* Players (inline on mobile only) */}
+          <div className="mt-3 text-sm text-gray-700 dark:text-gray-300 lg:hidden">
             <h3 className="font-semibold mb-1">Players</h3>
             <ul className="space-y-1">
               {uniqueKnownPlayers.length > 0 ? (
@@ -1265,6 +1265,42 @@ export default function GameRoom() {
         </div>
 
         <div className="flex flex-col lg:flex-row gap-6 w-full max-w-6xl mt-6 px-3">
+          {/* Left Column (desktop): compact room + players */}
+          <div className="hidden lg:flex lg:w-[320px]">
+            <SectionCard className="w-full bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-3 text-sm">
+              <div className="mb-2">
+                <span className="font-semibold text-[#003D7C] dark:text-[#FFD166]">Room:</span>{" "}
+                <span className="font-mono">{roomCode || "—"}</span>
+              </div>
+              <div className="mb-2">
+                <span className="font-semibold">Status:</span> {statusLabel(gameStatus)}
+              </div>
+              <div className="mb-2">
+                <span className="font-semibold">Players</span>
+                <ul className="mt-1 space-y-1">
+                  {uniqueKnownPlayers.map((id) => {
+                    const profile = resolveProfile(id);
+                    const isSelf = String(id) === String(playerId);
+                    return (
+                      <li key={id} className="flex items-center justify-between">
+                        <button type="button" onClick={() => handleViewProfile(profile.userId)} className="text-left underline-offset-4 hover:underline focus:underline text-[#003D7C] dark:text-[#FFD166]">
+                          {profile.nickname || `Player ${id}`}
+                        </button>
+                        <span className="text-xs text-gray-500">{isSelf ? "You" : `#${profile.userId}`}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+              <div className="flex gap-2">
+                <button onClick={handleToggleReady} disabled={readying || !roomId || !playerId} className={`flex-1 px-3 py-1.5 rounded-md text-sm font-semibold transition ${playerReady ? "bg-green-600 text-white" : "bg-[#003D7C] text-white hover:bg-[#EF7C00]"}`}>
+                  {readying ? "Updating..." : playerReady ? "Ready ✅" : "Ready Up"}
+                </button>
+                <button onClick={handleLeaveRoom} className="px-3 py-1.5 rounded-md text-sm font-semibold bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700">Leave</button>
+              </div>
+            </SectionCard>
+          </div>
+
           {/* Game Board */}
           <div className="flex-1 flex flex-col items-center">
             <SectionCard className="w-full bg-white/90 dark:bg-[#0F2538] p-3 sm:p-4 rounded-xl shadow-md flex flex-col items-center">
@@ -1467,8 +1503,50 @@ export default function GameRoom() {
             </SectionCard>
           </div>
 
-          {/* Sidebar trimmed; Players now shown inline above. Keeping column for future widgets. */}
-          <div className="w-full lg:w-[320px] flex flex-col gap-4"></div>
+          {/* Right Column (desktop): communications/controls */}
+          <div className="hidden lg:flex lg:w-[320px]">
+            <SectionCard className="w-full bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-3">
+              <div className="flex flex-col gap-3">
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => {
+                      if (micOn) { rtcRef.current?.setMic(false); setMicOn(false); toast.info("Voice channel disabled."); }
+                      else { rtcRef.current?.setMic(true); setMicOn(true); toast.success("Voice channel enabled."); }
+                    }}
+                    className={`p-2 rounded-full ${micOn ? "bg-[#EF7C00] text-white" : "bg-gray-300 dark:bg-gray-700"}`}
+                    title={micOn ? "Mute microphone" : "Enable microphone"}
+                  >
+                    {micOn ? <Mic size={18} /> : <MicOff size={18} />}
+                  </button>
+                  <button
+                    onClick={() => setIsMuted(!isMuted)}
+                    className={`p-2 rounded-full ${isMuted ? "bg-gray-300 dark:bg-gray-700" : "bg-[#EF7C00] text-white"}`}
+                    title={isMuted ? "Enable sound" : "Mute sound"}
+                  >
+                    {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <button onClick={handleRequestUndo} disabled={!canInteract || requestingUndo} className="px-3 py-1.5 border rounded">Undo</button>
+                  <button onClick={handleProposeDraw} disabled={!canInteract || proposingDraw} className="px-3 py-1.5 border rounded">Draw</button>
+                  <button onClick={handleSurrender} disabled={surrendering || !canInteract} className="px-3 py-1.5 border rounded">Surrender</button>
+                  {gameStatus === "FINISHED" && (
+                    <button onClick={handleRestartGame} disabled={restarting} className="px-3 py-1.5 border rounded">{restarting ? "Restarting..." : "Restart"}</button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button onClick={() => { setChatOpen(true); setHasUnread(false); }} className="p-2 rounded-full border" title="Open chat">
+                    <MessageCircle size={18} />
+                  </button>
+                  <button onClick={() => setEmoteOpen(true)} className="p-2 rounded-full border" title="Send emote">
+                    <Smile size={18} />
+                  </button>
+                </div>
+              </div>
+            </SectionCard>
+          </div>
         </div>
 
         {/* Draw Request Modal */}
