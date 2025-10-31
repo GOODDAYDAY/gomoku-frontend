@@ -359,7 +359,7 @@ export default function Practice() {
                 <div className="flex items-center justify-between" data-tour="control-player">
                   <span>You play as</span>
                   <select
-                    className="border rounded px-2 py-1 text-sm"
+                    className="border rounded px-2 py-1 text-sm bg-white dark:bg-gray-800 dark:text-gray-100 dark:border-gray-600 focus:outline-none focus:ring-1 focus:ring-[#EF7C00]"
                     value={humanColor}
                     onChange={(e) => {
                       if (historyRef.current.length > 0) return; // don't switch mid-game
@@ -374,7 +374,7 @@ export default function Practice() {
 
                 <div className="flex items-center justify-between" data-tour="control-style">
                   <span>Style</span>
-                  <select className="border rounded px-2 py-1 text-sm" value={style} onChange={(e) => setStyle(e.target.value)}>
+                  <select className="border rounded px-2 py-1 text-sm bg-white dark:bg-gray-800 dark:text-gray-100 dark:border-gray-600 focus:outline-none focus:ring-1 focus:ring-[#EF7C00]" value={style} onChange={(e) => setStyle(e.target.value)}>
                     <option value="OFFENSE">Offense</option>
                     <option value="BALANCE">Balance</option>
                     <option value="DEFENSE">Defense</option>
@@ -389,30 +389,30 @@ export default function Practice() {
                     max={40}
                     value={k}
                     onChange={(e) => setK(Math.max(4, Math.min(40, Number(e.target.value) || 10)))}
-                    className="border rounded px-2 py-1 w-20 text-sm"
+                    className="border rounded px-2 py-1 w-20 text-sm bg-white dark:bg-gray-800 dark:text-gray-100 dark:border-gray-600 focus:outline-none focus:ring-1 focus:ring-[#EF7C00]"
                   />
                 </div>
 
                 <div className="flex gap-2 mt-2" data-tour="control-undo-restart">
-                  <button className="flex-1 px-3 py-1.5 rounded bg-gray-200 hover:bg-gray-300 disabled:opacity-50" onClick={handleUndo} disabled={busy || isGameOver || historyRef.current.length < 2}>
+                  <button className="flex-1 px-3 py-1.5 rounded bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 dark:text-gray-200 disabled:opacity-50" onClick={handleUndo} disabled={busy || isGameOver || historyRef.current.length < 2}>
                     Undo
                   </button>
-                  <button className="flex-1 px-3 py-1.5 rounded bg-[#EF7C00] text-white hover:bg-[#FFD166]" onClick={resetGame}>
+                  <button className="flex-1 px-3 py-1.5 rounded bg-[#EF7C00] text-white hover:bg-[#D66D00] shadow-sm" onClick={resetGame}>
                     Restart
                   </button>
                 </div>
 
                 <div className="flex gap-2" data-tour="control-surrender-draw">
-                  <button className="flex-1 px-3 py-1.5 rounded bg-red-500 text-white hover:bg-red-600 disabled:opacity-50" onClick={handleSurrender} disabled={isGameOver}>
+                  <button className="flex-1 px-3 py-1.5 rounded bg-red-500 text-white hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-500 shadow-sm disabled:opacity-50" onClick={handleSurrender} disabled={isGameOver}>
                     Surrender
                   </button>
-                  <button className="flex-1 px-3 py-1.5 rounded bg-blue-500 text-white hover:bg-blue-600 disabled:opacity-50" onClick={handleDraw} disabled={isGameOver}>
+                  <button className="flex-1 px-3 py-1.5 rounded bg-blue-500 text-white hover:bg-blue-600 dark:bg-blue-600 dark:hover:bg-blue-500 shadow-sm disabled:opacity-50" onClick={handleDraw} disabled={isGameOver}>
                     Offer Draw
                   </button>
                 </div>
 
                 <button
-                  className="mt-2 px-3 py-1.5 rounded bg-gray-700 text-white hover:bg-gray-800"
+                  className="mt-2 px-3 py-1.5 rounded bg-gray-700 text-white hover:bg-gray-800 dark:bg-gray-800 dark:hover:bg-gray-700"
                   onClick={() => navigate("/")}
                 >
                   Leave Match
