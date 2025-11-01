@@ -1039,7 +1039,7 @@ export default function GameRoom() {
     <div className="relative min-h-screen w-full bg-[#F1F1F1] dark:bg-[#0D1B2A] text-gray-900 dark:text-gray-100 overflow-hidden">
       <BackgroundAnimation stoneCount={30} intensity={14} />
 
-      <div className="relative z-10 flex flex-col items-center pb-6">
+      <div className="relative z-10 flex flex-col items-center pb-28 lg:pb-6">
         <h1 className="text-3xl sm:text-4xl font-extrabold my-4 bg-gradient-to-r from-[#003D7C] to-[#EF7C00] bg-clip-text text-transparent">
           Game Room
         </h1>
@@ -1552,6 +1552,90 @@ export default function GameRoom() {
           </div>
         </div>
         )}
+
+        {/* Mobile Action Bar (mic/speaker/undo/draw/surrender/chat/emotes) */}
+        <div className="lg:hidden fixed bottom-3 left-3 right-3 z-40">
+          <div className="bg-white/95 dark:bg-[#0F2538]/95 backdrop-blur rounded-2xl shadow-xl border border-gray-200 dark:border-gray-700">
+            <div className="grid grid-cols-4 gap-2 p-2 text-[11px]">
+              <button
+                onClick={() => {
+                  if (micOn) {
+                    rtcRef.current?.setMic(false);
+                    setMicOn(false);
+                    toast.info("Voice channel disabled.");
+                  } else {
+                    rtcRef.current?.setMic(true);
+                    setMicOn(true);
+                    toast.success("Voice channel enabled.");
+                  }
+                }}
+                className={`flex flex-col items-center justify-center gap-1 px-2 py-2 rounded border ${
+                  micOn ? 'bg-[#EF7C00] text-white border-transparent' : 'bg-white dark:bg-gray-800'
+                }`}
+                title="Toggle microphone"
+              >
+                {micOn ? <Mic size={16}/> : <MicOff size={16}/>}
+                <span>Mic</span>
+              </button>
+
+              <button
+                onClick={() => setIsMuted(!isMuted)}
+                className={`flex flex-col items-center justify-center gap-1 px-2 py-2 rounded border ${
+                  isMuted ? 'bg-white dark:bg-gray-800' : 'bg-[#EF7C00] text-white border-transparent'
+                }`}
+                title="Toggle speaker"
+              >
+                {isMuted ? <VolumeX size={16}/> : <Volume2 size={16}/>}<span>Speaker</span>
+              </button>
+
+              <button
+                onClick={handleRequestUndo}
+                disabled={!canInteract || requestingUndo}
+                className="flex flex-col items-center justify-center gap-1 px-2 py-2 rounded border disabled:opacity-60"
+                title="Request undo"
+              >
+                <RotateCcw size={16}/><span>Undo</span>
+              </button>
+
+              <button
+                onClick={handleProposeDraw}
+                disabled={!canInteract || proposingDraw}
+                className="flex flex-col items-center justify-center gap-1 px-2 py-2 rounded border disabled:opacity-60"
+                title="Propose draw"
+              >
+                <Handshake size={16}/><span>Draw</span>
+              </button>
+
+              <button
+                onClick={handleSurrender}
+                disabled={surrendering || !canInteract}
+                className="flex flex-col items-center justify-center gap-1 px-2 py-2 rounded border disabled:opacity-60 col-span-2"
+                title="Surrender"
+              >
+                <ShieldOff size={16}/><span>Surrender</span>
+              </button>
+
+              <button
+                onClick={() => { setChatOpen(true); setHasUnread(false); }}
+                className="relative flex flex-col items-center justify-center gap-1 px-2 py-2 rounded border bg-white dark:bg-gray-800"
+                title="Open chat"
+              >
+                <MessageCircle size={16}/><span>Chat</span>
+                {hasUnread && (
+                  <span className="absolute -top-1 -right-1 h-3 w-3 rounded-full bg-red-500 animate-pulse" />
+                )}
+              </button>
+
+              <button
+                onClick={() => setEmoteOpen(true)}
+                className="flex flex-col items-center justify-center gap-1 px-2 py-2 rounded border bg-white dark:bg-gray-800"
+                title="Open emotes"
+              >
+                <Smile size={16}/><span>Emotes</span>
+              </button>
+            </div>
+          </div>
+        </div>
 
         {/* Chat Modal */}
         {chatOpen && (
