@@ -454,13 +454,14 @@ export default function Home() {
             Play a quick local game against a GPT-powered AI.
           </p>
           <div className="flex justify-center">
-            <a
-              href="/practice"
+            <button
+              onClick={() => { if (!(joining || matching || creating)) navigate('/practice'); }}
+              disabled={joining || matching || creating}
               className="inline-flex items-center gap-2 font-semibold border-2 border-emerald-600 text-emerald-600 rounded-md px-6 py-3
-                hover:bg-emerald-600 hover:text-white active:bg-emerald-700 transition-all duration-300 shadow-sm hover:shadow-emerald-600/40"
+                hover:bg-emerald-600 hover:text-white active:bg-emerald-700 transition-all duration-300 shadow-sm hover:shadow-emerald-600/40 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               🤖 Start Practice
-            </a>
+            </button>
           </div>
         </SectionCard>
 
