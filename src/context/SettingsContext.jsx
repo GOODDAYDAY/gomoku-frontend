@@ -8,15 +8,15 @@ export function SettingsProvider({ children }) {
     () => localStorage.getItem("sound-enabled") !== "0"
   );
   const [music, setMusic] = useState(
-    () => localStorage.getItem("music-enabled") === "1"
+    () => localStorage.getItem("music-enabled") !== "0"
   );
   const [sfxVolume, setSfxVolume] = useState(() => {
     const v = parseFloat(localStorage.getItem("sfx-volume"));
-    return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.3;
+    return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.1; // default 10%
   });
   const [musicVolume, setMusicVolume] = useState(() => {
     const v = parseFloat(localStorage.getItem("music-volume"));
-    return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.3;
+    return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.1; // default 10%
   });
 
   const [boardColor, setBoardColor] = useState(
