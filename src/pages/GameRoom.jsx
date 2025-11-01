@@ -613,13 +613,14 @@ export default function GameRoom() {
   }, []);
 
   const appendMessage = useCallback((entry) => {
-    const id = `${entry.type}:${entry.senderId}:${entry.sentAt}`;
+    const stamp = entry?.sentAt != null ? entry.sentAt : `${Date.now()}:${Math.random().toString(36).slice(2,8)}`;
+    const id = `${entry.type}:${entry.senderId}:${stamp}`;
     if (processedMessageIdsRef.current.has(id)) {
       return;
     }
     processedMessageIdsRef.current.add(id);
     setMessages((prev) => {
-      const next = [...prev, entry];
+      const next = [...prev, { ...entry, id }];
       if (next.length > 150) {
         next.shift();
       }
@@ -629,6 +630,20 @@ export default function GameRoom() {
       setHasUnread(true);
     }
   }, [chatOpen]);
+
+  // Auto-scroll chat panes to the latest message
+  const desktopChatRef = useRef(null);
+  const modalChatRef = useRef(null);
+  useEffect(() => {
+    try {
+      if (desktopChatRef.current) {
+        desktopChatRef.current.scrollTop = desktopChatRef.current.scrollHeight;
+      }
+      if (chatOpen && modalChatRef.current) {
+        modalChatRef.current.scrollTop = modalChatRef.current.scrollHeight;
+      }
+    } catch (_) {}
+  }, [messages, chatOpen]);
 
   const remoteAudioRef = useRef(null);
   const playRemoteStream = useCallback((stream) => {
@@ -1435,7 +1450,7 @@ export default function GameRoom() {
             <div className="w-full flex flex-col gap-4">
               <SectionCard className="w-full bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-3">
                 <h2 className="text-lg font-semibold mb-2">Chat</h2>
-                <div className="h-64 overflow-y-auto border border-gray-300 dark:border-gray-700 rounded p-2 mb-2 bg-white dark:bg-gray-800">
+                <div ref={desktopChatRef} className="h-64 overflow-y-auto border border-gray-300 dark:border-gray-700 rounded p-2 mb-2 bg-white dark:bg-gray-800">
                   {messages.map((m, idx) => {
                     const key = m.id || idx;
                     const isBlack = gameState?.blackPlayerId && String(m.senderId) === String(gameState.blackPlayerId);
@@ -1650,7 +1665,7 @@ export default function GameRoom() {
                 <h3 className="text-lg font-semibold">Chat</h3>
                 <button className="px-2 py-1 rounded bg-gray-200 dark:bg-gray-700" onClick={() => { setChatOpen(false); setHasUnread(false); }}>Close</button>
               </div>
-              <div className="h-64 overflow-y-auto border border-gray-300 dark:border-gray-700 rounded p-2 mb-2 bg-white dark:bg-gray-800">
+              <div ref={modalChatRef} className="h-64 overflow-y-auto border border-gray-300 dark:border-gray-700 rounded p-2 mb-2 bg-white dark:bg-gray-800">
                 {messages.map((m, idx) => {
                   const key = m.id || idx;
                   const isBlack = gameState?.blackPlayerId && String(m.senderId) === String(gameState.blackPlayerId);
