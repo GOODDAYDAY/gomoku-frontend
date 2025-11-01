@@ -45,8 +45,47 @@ export async function getRankingProfileById(userId) {
  * @returns {Promise} Object containing daily, weekly, monthly leaderboards
  */
 export async function getTopLeaderboards() {
-  const response = await api.get("/api/ranking/leaderboard");
-  return response?.data || response;
+  // Try aggregated endpoint first
+  try {
+    const response = await api.get("/api/ranking/leaderboard");
+    const data = response?.data || response;
+    // If backend returns ApiResult{success:false} it's handled by client (throws), so we just shape here
+    if (data && (data.daily || data.weekly || data.monthly)) {
+      return data;
+    }
+    // Some backends return an array for default category (e.g., seasonal)
+    if (Array.isArray(data)) {
+      return { daily: { topList: [] }, weekly: { topList: [] }, monthly: { topList: data } };
+    }
+    // Unknown format: fall through to per-type fetches
+  } catch (e) {
+    // continue to fallbacks
+  }
+
+  // Fallback to per-type queries (handle different casing)
+  const types = ["DAILY", "WEEKLY", "MONTHLY"];
+  const result = { daily: { topList: [] }, weekly: { topList: [] }, monthly: { topList: [] } };
+
+  for (const t of types) {
+    try {
+      const res = await api.get(`/api/ranking/leaderboard?type=${encodeURIComponent(t)}&limit=50`);
+      const data = res?.data || res;
+      const list = Array.isArray(data)
+        ? data
+        : Array.isArray(data?.topList)
+        ? data.topList
+        : Array.isArray(data?.data)
+        ? data.data
+        : [];
+      if (t === "DAILY") result.daily = { topList: list };
+      if (t === "WEEKLY") result.weekly = { topList: list };
+      if (t === "MONTHLY") result.monthly = { topList: list };
+    } catch (_) {
+      // ignore; keep empty list for that category
+    }
+  }
+
+  return result;
 }
 
 /**
