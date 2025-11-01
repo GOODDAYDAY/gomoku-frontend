@@ -205,30 +205,10 @@ export default function PublicProfile() {
       setError("");
       try {
         const [profileData, rankingData, leaderboardData] = await Promise.all([
-          userApi.fetchPublicProfile(normalizedId).catch((err) => {
-            const status = err?.status ?? err?.data?.status;
-            if (
-              status === 404 ||
-              status === 405 ||
-              status === 401 ||
-              status === 403
-            ) {
-              return null;
-            }
-            return Promise.reject(err);
-          }),
+          // Make all three fetches fault-tolerant: return null on any error
+          userApi.fetchPublicProfile(normalizedId).catch(() => null),
           rankingApi.getRankingProfileById(normalizedId).catch(() => null),
-          fetchLeaderboard("Season").catch((err) => {
-            if (
-              err?.status === 404 ||
-              err?.status === 405 ||
-              err?.status === 401 ||
-              err?.status === 403
-            ) {
-              return null;
-            }
-            return Promise.reject(err);
-          }),
+          fetchLeaderboard("Season").catch(() => null),
         ]);
 
         if (cancelled) return;
@@ -275,8 +255,9 @@ export default function PublicProfile() {
         }
       } catch (err) {
         if (!cancelled) {
-          setError(err?.message || "Failed to load player profile.");
-          setProfileInfo(null);
+          // Do not hard-fail the page; show soft error and fallback data
+          setError("Some details could not be loaded at the moment.");
+          setProfileInfo({ userId: normalizedId, nickname: fallbackNickname });
           setStats(createEmptyStats());
           setSeasonPlacement(null);
         }
