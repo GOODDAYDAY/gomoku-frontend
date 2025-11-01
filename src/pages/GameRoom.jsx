@@ -1441,9 +1441,11 @@ export default function GameRoom() {
                     const isBlack = gameState?.blackPlayerId && String(m.senderId) === String(gameState.blackPlayerId);
                     const isWhite = gameState?.whitePlayerId && String(m.senderId) === String(gameState.whitePlayerId);
                     const colorClass = isBlack ? 'text-[#003D7C]' : isWhite ? 'text-[#EF7C00]' : m.isSelf ? 'text-[#2563eb]' : 'text-gray-600 dark:text-gray-300';
+                    const resolved = m.isSelf ? { nickname: 'You' } : resolveProfile(String(m.senderId));
+                    const label = resolved?.nickname || `Player ${m.senderId}`;
                     return (
                       <p key={key} className={`text-sm my-1 ${colorClass}`}>
-                        {m.senderLabel || `Player ${m.senderId}`}: {m.text}
+                        {label}: {m.text}
                       </p>
                     );
                   })}
@@ -1553,6 +1555,9 @@ export default function GameRoom() {
         </div>
         )}
 
+        {/* Spacer so the fixed mobile action bar doesn't cover content */}
+        <div className="h-28 lg:hidden" />
+
         {/* Mobile Action Bar (mic/speaker/undo/draw/surrender/chat/emotes) */}
         <div className="lg:hidden fixed bottom-3 left-3 right-3 z-40">
           <div className="bg-white/95 dark:bg-[#0F2538]/95 backdrop-blur rounded-2xl shadow-xl border border-gray-200 dark:border-gray-700">
@@ -1657,9 +1662,11 @@ export default function GameRoom() {
                     : m.isSelf
                     ? "text-[#2563eb]"
                     : "text-gray-600 dark:text-gray-300";
+                  const resolved = m.isSelf ? { nickname: 'You' } : resolveProfile(String(m.senderId));
+                  const label = resolved?.nickname || `Player ${m.senderId}`;
                   return (
                     <p key={key} className={`text-sm my-1 ${colorClass}`}>
-                      {m.senderLabel || `Player ${m.senderId}`}: {m.text}
+                      {label}: {m.text}
                     </p>
                   );
                 })}
