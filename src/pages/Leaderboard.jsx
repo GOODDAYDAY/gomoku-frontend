@@ -109,19 +109,37 @@ export default function Leaderboard() {
           return;
         }
 
-        // Extract the current category's leaderboard data
-        const currentLeaderboard = category === "Daily"
-          ? leaderboardsData?.daily
-          : category === "Weekly"
-          ? leaderboardsData?.weekly
-          : leaderboardsData?.monthly;
+        // Determine best category to display if current is empty
+        const catDataMap = {
+          Daily: leaderboardsData?.daily,
+          Weekly: leaderboardsData?.weekly,
+          Monthly: leaderboardsData?.monthly,
+        };
+
+        const resolveTopList = (lb) => Array.isArray(lb?.topList) ? lb.topList : [];
+
+        let selectedCategory = category;
+        let currentLeaderboard = catDataMap[selectedCategory];
+        let currentTopList = resolveTopList(currentLeaderboard);
+
+        if (!currentLeaderboard || currentTopList.length === 0) {
+          const preferredOrder = ["Daily", "Weekly", "Monthly"];
+          const firstNonEmpty = preferredOrder.find((c) => resolveTopList(catDataMap[c]).length > 0);
+          if (firstNonEmpty && firstNonEmpty !== selectedCategory) {
+            selectedCategory = firstNonEmpty;
+            currentLeaderboard = catDataMap[selectedCategory];
+            currentTopList = resolveTopList(currentLeaderboard);
+            // Update tab selection (triggers re-run but we already set data below for immediate UX)
+            setCategory(firstNonEmpty);
+          }
+        }
 
         if (!currentLeaderboard) {
           throw new Error("No leaderboard data available");
         }
 
         // Extract top list
-        const normalizedEntries = normalizeNewLeaderboardEntries(currentLeaderboard.topList || []);
+        const normalizedEntries = normalizeNewLeaderboardEntries(currentTopList || []);
         setLeaderboardRows(normalizedEntries);
         setPodiumPlayers(normalizedEntries.slice(0, 3));
 
