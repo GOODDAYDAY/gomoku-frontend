@@ -44,32 +44,53 @@ export async function getRankingProfileById(userId) {
  * Get top leaderboards (Daily, Weekly, Monthly with top 50 each)
  * @returns {Promise} Object containing daily, weekly, monthly leaderboards
  */
+// Known backend context path variants for different deployments/gateways
+const RANKING_BASES = [
+  "/api/ranking", // via API gateway (preferred)
+  "/ranking", // direct service without /api prefix
+  "/api/user/ranking", // legacy gateway mount
+  "/api/user/api/ranking", // double-mounted legacy
+];
+
+async function getWithBaseFallback(pathSuffix) {
+  let lastError = null;
+  for (const base of RANKING_BASES) {
+    try {
+      const res = await api.get(`${base}${pathSuffix}`);
+      return res?.data || res;
+    } catch (e) {
+      lastError = e;
+      // Only continue fallback on 404/405 (not found/method not allowed)
+      if (e?.status !== 404 && e?.status !== 405) {
+        throw e;
+      }
+    }
+  }
+  if (lastError) throw lastError;
+}
+
 export async function getTopLeaderboards() {
-  // Try aggregated endpoint first
+  // 1) Try aggregated endpoint across known bases
   try {
-    const response = await api.get("/api/ranking/leaderboard");
-    const data = response?.data || response;
-    // If backend returns ApiResult{success:false} it's handled by client (throws), so we just shape here
+    const data = await getWithBaseFallback("/leaderboard");
     if (data && (data.daily || data.weekly || data.monthly)) {
       return data;
     }
-    // Some backends return an array for default category (e.g., seasonal)
     if (Array.isArray(data)) {
       return { daily: { topList: [] }, weekly: { topList: [] }, monthly: { topList: data } };
     }
-    // Unknown format: fall through to per-type fetches
-  } catch (e) {
-    // continue to fallbacks
+    // fall through to per-type fetches
+  } catch (_) {
+    // continue with per-type fallback
   }
 
-  // Fallback to per-type queries (handle different casing)
+  // 2) Fallback to per-type queries across bases
   const types = ["DAILY", "WEEKLY", "MONTHLY"];
   const result = { daily: { topList: [] }, weekly: { topList: [] }, monthly: { topList: [] } };
 
   for (const t of types) {
     try {
-      const res = await api.get(`/api/ranking/leaderboard?type=${encodeURIComponent(t)}&limit=50`);
-      const data = res?.data || res;
+      const data = await getWithBaseFallback(`/leaderboard?type=${encodeURIComponent(t)}&limit=50`);
       const list = Array.isArray(data)
         ? data
         : Array.isArray(data?.topList)
@@ -81,7 +102,7 @@ export async function getTopLeaderboards() {
       if (t === "WEEKLY") result.weekly = { topList: list };
       if (t === "MONTHLY") result.monthly = { topList: list };
     } catch (_) {
-      // ignore; keep empty list for that category
+      // keep empty for that category
     }
   }
 
