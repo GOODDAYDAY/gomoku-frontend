@@ -14,10 +14,10 @@ echo Running Python analysis scripts...
 echo.
 
 REM Run the parser
-python scripts\parse_git_stats.py
+python "scripts\parse_git_stats.py"
 
 REM Run the visualization
-python scripts\visualize_git_stats.py
+python "scripts\visualize_git_stats.py"
 
 echo.
 echo Done! Check git-contribution-analysis.md and git-contribution-visualization.png in project root
