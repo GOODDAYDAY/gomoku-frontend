@@ -181,6 +181,7 @@ export default function GameRoom() {
   const [emote, setEmote] = useState(null);
   const [voiceConnected, setVoiceConnected] = useState(false);
   const [micEnabled, setMicEnabled] = useState(false);
+  const [matchReward, setMatchReward] = useState(null);
 
   const [readying, setReadying] = useState(false);
   const [surrendering, setSurrendering] = useState(false);
@@ -820,8 +821,25 @@ export default function GameRoom() {
           modeType: gameState.modeType || "CASUAL", // Get mode from game state, default to CASUAL
         };
 
-        await rankingApi.settleMatch(settlementData);
-        console.log("Match settled successfully by winner:", settlementData);
+        const response = await rankingApi.settleMatch(settlementData);
+        console.log("Match settled successfully:", response);
+
+        // Store reward data for display
+        if (response) {
+          // Determine which reward to show (for current player)
+          const myReward = winnerCode === 0
+            ? (String(playerId) === String(blackPlayerId) ? response.player1Reward : response.player2Reward)
+            : (String(playerId) === String(response.winnerId) ? response.winnerReward : response.loserReward);
+
+          if (myReward) {
+            setMatchReward({
+              ...myReward,
+              modeType: response.modeType,
+              isWinner: winnerCode !== 0 && String(playerId) === String(response.winnerId),
+              isDraw: winnerCode === 0,
+            });
+          }
+        }
       } catch (error) {
         console.error("Failed to settle match:", error);
         // Reset on error to allow retry
@@ -1434,6 +1452,67 @@ export default function GameRoom() {
               {gameStatus === "WAITING" && !loadingGame && (
                 <div className="mt-3 text-sm text-gray-600 dark:text-gray-400 text-center">
                   Waiting for both players to ready up.
+                </div>
+              )}
+
+              {/* Match Reward Display */}
+              {matchReward && gameStatus === "FINISHED" && (
+                <div className="mt-4 w-full max-w-[600px] bg-gradient-to-br from-[#003D7C]/10 to-[#EF7C00]/10 dark:from-[#003D7C]/20 dark:to-[#EF7C00]/20 rounded-xl p-4 border-2 border-[#EF7C00]/30 animate-fade-in">
+                  <div className="text-center mb-3">
+                    <h3 className="text-lg font-bold text-[#003D7C] dark:text-[#FFD166]">
+                      {matchReward.isDraw ? "🤝 Draw - Match Rewards" : matchReward.isWinner ? "🎉 Victory Rewards!" : "💪 Match Rewards"}
+                    </h3>
+                    <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
+                      {matchReward.modeType === "RANKED" ? "⭐ Ranked Match" : "🎮 Casual Match"}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    {/* Experience */}
+                    <div className="bg-white/80 dark:bg-gray-800/80 rounded-lg p-3 text-center">
+                      <div className="text-xs text-gray-600 dark:text-gray-400 mb-1">Experience</div>
+                      <div className="text-2xl font-bold text-[#003D7C] dark:text-[#4B8CD9]">
+                        {matchReward.expChange > 0 ? '+' : ''}{matchReward.expChange}
+                      </div>
+                      <div className="text-xs text-gray-500 mt-1">
+                        Total: {matchReward.totalExp} XP
+                      </div>
+                    </div>
+
+                    {/* Score */}
+                    <div className="bg-white/80 dark:bg-gray-800/80 rounded-lg p-3 text-center">
+                      <div className="text-xs text-gray-600 dark:text-gray-400 mb-1">Rating</div>
+                      <div className={`text-2xl font-bold ${matchReward.scoreChange >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                        {matchReward.scoreChange > 0 ? '+' : ''}{matchReward.scoreChange}
+                      </div>
+                      <div className="text-xs text-gray-500 mt-1">
+                        Total: {matchReward.totalScore}
+                      </div>
+                    </div>
+
+                    {/* Level */}
+                    {matchReward.leveledUp && (
+                      <div className="col-span-2 bg-gradient-to-r from-yellow-100 to-orange-100 dark:from-yellow-900/30 dark:to-orange-900/30 rounded-lg p-3 text-center border-2 border-yellow-400/50 animate-level-up">
+                        <div className="text-sm font-bold text-yellow-800 dark:text-yellow-300">
+                          🌟 Level Up! {matchReward.oldLevel} → {matchReward.newLevel}
+                        </div>
+                      </div>
+                    )}
+
+                    {!matchReward.leveledUp && (
+                      <div className="col-span-2 bg-white/60 dark:bg-gray-800/60 rounded-lg p-2 text-center">
+                        <div className="text-xs text-gray-600 dark:text-gray-400">
+                          Level {matchReward.newLevel}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {matchReward.modeType === "CASUAL" && matchReward.scoreChange === 0 && (
+                    <div className="mt-3 text-xs text-center text-gray-500 dark:text-gray-400">
+                      💡 Play Ranked matches to earn rating points!
+                    </div>
+                  )}
                 </div>
               )}
 
