@@ -4,12 +4,12 @@ import { useSettings } from "../context/SettingsContext";
 const CLICK_SOUND_SRC = "/sounds/pop.mp3";
 
 export default function SoundEffectsBridge() {
-  const { sound } = useSettings();
+  const { sound, sfxVolume } = useSettings();
   const audioRef = useRef(null);
 
   useEffect(() => {
     const baseAudio = new Audio(CLICK_SOUND_SRC);
-    baseAudio.volume = 0.4;
+    baseAudio.volume = Math.min(1, Math.max(0, sfxVolume ?? 0.3));
     audioRef.current = baseAudio;
 
     const handleClick = (event) => {
@@ -31,7 +31,7 @@ export default function SoundEffectsBridge() {
 
     document.addEventListener("click", handleClick);
     return () => document.removeEventListener("click", handleClick);
-  }, [sound]);
+  }, [sound, sfxVolume]);
 
   return null;
 }

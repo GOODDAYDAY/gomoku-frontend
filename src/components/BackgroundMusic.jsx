@@ -1,12 +1,20 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useSettings } from "../context/SettingsContext";
 
-export default function BackgroundMusic() {
-  const { music } = useSettings();
-  const audioRef = useRef(null);
-  const [currentIndex, setCurrentIndex] = useState(0);
+// Keep a single background audio instance across route changes and remounts
+const getGlobalBgm = () => {
+  if (typeof window === "undefined") return null;
+  if (!window.__gomoku_bgm) {
+    window.__gomoku_bgm = { audio: null, index: 0, cleanup: null, tryPlayDetach: null };
+  }
+  return window.__gomoku_bgm;
+};
 
-  // 🔹 Dynamically import all files in /public/sounds/bgm
+export default function BackgroundMusic() {
+  const { music, musicVolume } = useSettings();
+  const [, forceTick] = useState(0);
+
+  // 🔹 Dynamically import all files in /assets/bgm
   const tracks = useMemo(
     () => importAll(require.context("../assets/bgm", false, /\.(mp3|wav)$/)),
     []
@@ -17,43 +25,48 @@ export default function BackgroundMusic() {
   }
 
   useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
+    if (!tracks.length) return;
+    const global = getGlobalBgm();
+    if (!global) return;
 
-    audio.volume = 0.35;
+    // Create once
+    if (!global.audio) {
+      const a = new Audio(tracks[global.index % tracks.length]);
+      a.preload = "auto";
+      a.loop = false; // we manually loop across tracks
+      a.volume = Math.min(1, Math.max(0, musicVolume ?? 0.3));
 
-    // Auto-switch when track ends
-    const handleEnded = () => {
-      setCurrentIndex((prev) => (prev + 1) % tracks.length);
-    };
-    audio.addEventListener("ended", handleEnded);
+      const handleEnded = () => {
+        global.index = (global.index + 1) % tracks.length;
+        a.src = tracks[global.index];
+        if (music) a.play().catch(() => {});
+      };
+      a.addEventListener("ended", handleEnded);
+      global.cleanup = () => a.removeEventListener("ended", handleEnded);
 
-    // Browser click to allow autoplay
-    const tryPlay = () => {
-      if (music) audio.play().catch(() => {});
-    };
-    document.addEventListener("click", tryPlay, { once: true });
+      const tryPlay = () => { if (music) a.play().catch(() => {}); };
+      document.addEventListener("click", tryPlay, { once: true });
+      global.tryPlayDetach = () => document.removeEventListener("click", tryPlay);
 
-    if (music) audio.play().catch(() => {});
-    else audio.pause();
+      a.style.display = "none";
+      document.body.appendChild(a);
+      global.audio = a;
+    }
+
+    // Apply current settings without recreating
+    try {
+      global.audio.volume = Math.min(1, Math.max(0, musicVolume ?? 0.3));
+      if (music) global.audio.play().catch(() => {});
+      else global.audio.pause();
+    } catch (_) {}
+
+    // Force a render tick (no visible UI)
+    forceTick((v) => v + 1);
 
     return () => {
-      audio.removeEventListener("ended", handleEnded);
-      document.removeEventListener("click", tryPlay);
+      // Do not destroy the global audio on unmount to avoid restarts
     };
-  }, [music, currentIndex, tracks.length]);
+  }, [music, musicVolume, tracks]);
 
-  if (tracks.length === 0) return null;
-
-  return (
-    <audio
-      ref={audioRef}
-      key={currentIndex}
-      autoPlay
-      preload="auto"
-      loop={false} // false because we manually loop across tracks
-    >
-      <source src={tracks[currentIndex]} type="audio/mpeg" />
-    </audio>
-  );
+  return null;
 }

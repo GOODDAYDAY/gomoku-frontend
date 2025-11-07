@@ -445,6 +445,26 @@ export default function Home() {
         </div>
         </SectionCard>
 
+        {/* Practice vs AI */}
+        <SectionCard
+          title="Practice vs AI"
+          className="text-center bg-white/90 dark:bg-[#0F2538]/70 shadow-lg hover:shadow-[#EF7C00]/20 dark:hover:shadow-[#EF7C00]/30 transition-all duration-300 rounded-xl backdrop-blur-sm">
+
+          <p className="mb-6 text-gray-600 dark:text-gray-300">
+            Play a quick local game against a GPT-powered AI.
+          </p>
+          <div className="flex justify-center">
+            <button
+              onClick={() => { if (!(joining || matching || creating)) navigate('/practice'); }}
+              disabled={joining || matching || creating}
+              className="inline-flex items-center gap-2 font-semibold border-2 border-emerald-600 text-emerald-600 rounded-md px-6 py-3
+                hover:bg-emerald-600 hover:text-white active:bg-emerald-700 transition-all duration-300 shadow-sm hover:shadow-emerald-600/40 disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              🤖 Start Practice
+            </button>
+          </div>
+        </SectionCard>
+
         {/* 🔵 Private Room */}
         <SectionCard
           title="Private Room"

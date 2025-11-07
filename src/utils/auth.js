@@ -42,6 +42,7 @@ export function saveAuthData(authData) {
     localStorage.setItem(AUTH_KEYS.EMAIL, authData.email);
   }
   localStorage.setItem(AUTH_KEYS.LOGGED_IN, "1");
+  localStorage.setItem("lastLoginAt", String(Date.now()));
   emitAuthChange();
 }
 
@@ -76,7 +77,15 @@ export function clearAuthData() {
 export function isAuthenticated() {
   const token = localStorage.getItem(AUTH_KEYS.TOKEN);
   const loggedIn = localStorage.getItem(AUTH_KEYS.LOGGED_IN) === "1";
-  return !!(token && loggedIn);
+  if (!(token && loggedIn)) return false;
+  // Expire session after 7 days by default
+  const last = parseInt(localStorage.getItem("lastLoginAt") || "0", 10);
+  const maxAgeMs = 7 * 24 * 60 * 60 * 1000;
+  if (!Number.isFinite(last) || Date.now() - last > maxAgeMs) {
+    try { clearAuthData(); } catch (_) {}
+    return false;
+  }
+  return true;
 }
 
 // ==================== API Operations ====================

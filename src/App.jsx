@@ -6,6 +6,7 @@ import "react-toastify/dist/ReactToastify.css";
 import {SettingsProvider} from "./context/SettingsContext";
 import {LoaderProvider} from "./context/LoaderContext";
 import Navbar from "./components/Navbar";
+// import GlobalWalkthrough from "./components/GlobalWalkthrough";
 import InstallPrompt from "./components/InstallPrompt";
 import BackgroundMusic from "./components/BackgroundMusic";
 import SoundEffectsBridge from "./components/SoundEffectsBridge";
@@ -21,6 +22,7 @@ import Signup from "./pages/Signup";
 import ResetPassword from "./pages/ResetPassword";
 import Credits from "./pages/Credits";
 import NotFound from "./pages/NotFound";
+import Practice from "./pages/Practice";
 import PublicProfile from "./pages/PublicProfile";
 
 export default function App() {
@@ -31,7 +33,7 @@ export default function App() {
           <AppContent />
           <BackgroundMusic />
           <SoundEffectsBridge />
-          <InstallPrompt />
+          {/* Install prompt only shown on Home via AppContent */}
           <ToastContainer
             position="top-left"
             autoClose={3000}
@@ -94,7 +96,13 @@ function AppContent() {
                 transition={{ duration: 0.4 }}
                 className="w-full flex flex-col items-center"
               >
-                <Navbar />
+                {!(location.pathname.startsWith('/room') || location.pathname.startsWith('/practice')) && (
+                  <Navbar />
+                )}
+                {/* Walkthrough disabled (Option A) */}
+                {/* <GlobalWalkthrough /> */}
+                {/* Show install prompt only on Home */}
+                {location.pathname === '/' && <InstallPrompt />}
                 <Routes>
                   <Route
                     path="/leaderboard"
@@ -181,6 +189,14 @@ function AppContent() {
                     element={
                       <PageTransition>
                         <Credits />
+                      </PageTransition>
+                    }
+                  />
+                  <Route
+                    path="/practice"
+                    element={
+                      <PageTransition>
+                        <Practice />
                       </PageTransition>
                     }
                   />

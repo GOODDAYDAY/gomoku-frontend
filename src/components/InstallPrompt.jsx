@@ -8,8 +8,14 @@ export default function InstallPrompt() {
   useEffect(() => {
     const handler = (e) => {
       e.preventDefault();
+      // Only show on Home route and only once
+      const onHome = window.location.pathname === "/";
+      const dismissed = localStorage.getItem("installPromptDismissed") === "1";
+      const shown = localStorage.getItem("installPromptShown") === "1";
+      if (!onHome || dismissed || shown) return;
       setDeferredPrompt(e);
       setVisible(true);
+      localStorage.setItem("installPromptShown", "1");
     };
     window.addEventListener("beforeinstallprompt", handler);
     return () => window.removeEventListener("beforeinstallprompt", handler);

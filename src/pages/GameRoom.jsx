@@ -15,12 +15,14 @@ import {
   ShieldOff,
   Volume2,
   VolumeX,
+  MessageCircle,
+  Smile,
 } from "lucide-react";
 import {gameApi, lobbyApi, rankingApi, userApi} from "../api";
 import {getAuthData, isAuthenticated} from "../utils/auth";
 import {BOARD_DEFAULT_SIZE, findWinningSequence, mapBoardSnapshot,} from "../utils/board";
-import createCommunicationChannel from "../utils/communicationChannel";
-import {API_BASE_URL} from "../api/client";
+import createRtcChannel from "../utils/rtcChannel";
+import createLivekitVoice from "../utils/voice/livekitClient";
 
 const POLL_INTERVAL_MS = 500;
 
@@ -125,11 +127,13 @@ export default function GameRoom() {
     blackEmoji,
     whiteEmoji,
     sound,
+    sfxVolume,
   } = useSettings();
   const location = useLocation();
   const navigate = useNavigate();
   const params = useParams();
   const locationState = useMemo(() => location.state || {}, [location.state]);
+  const useLiveKitFlag = useMemo(() => String(process.env.REACT_APP_USE_LIVEKIT || "").toLowerCase() === "true", []);
 
   // Get roomId from URL params (/room/:roomId) or from location state
   // Use string format to avoid precision loss for large numbers
@@ -168,10 +172,16 @@ export default function GameRoom() {
 
   const [hoverCell, setHoverCell] = useState(null);
   const [isMuted, setIsMuted] = useState(!sound);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [emoteOpen, setEmoteOpen] = useState(false);
+  const [hasUnread, setHasUnread] = useState(false);
   const [micOn, setMicOn] = useState(false);
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [emote, setEmote] = useState(null);
+  const [voiceConnected, setVoiceConnected] = useState(false);
+  const [micEnabled, setMicEnabled] = useState(false);
+  const [matchReward, setMatchReward] = useState(null);
 
   const [readying, setReadying] = useState(false);
   const [surrendering, setSurrendering] = useState(false);
@@ -186,6 +196,7 @@ export default function GameRoom() {
   const pollCallbackRef = useRef(() => {});
   const lastOutcomeRef = useRef(null);
   const communicationRef = useRef(null);
+  const rtcRef = useRef(null);
   const processedMessageIdsRef = useRef(new Set());
   const emoteTimeoutRef = useRef(null);
   const mediaRecorderRef = useRef(null);
@@ -557,6 +568,32 @@ export default function GameRoom() {
   const boardCursorClass =
     canInteract && !loadingGame ? "cursor-none" : "cursor-not-allowed";
 
+  // Track last opponent move to animate hint
+  const prevMatrixRef = useRef(null);
+  const [lastOppMove, setLastOppMove] = useState(null); // {r,c}
+  useEffect(() => {
+    const prev = prevMatrixRef.current;
+    prevMatrixRef.current = boardMatrix;
+    if (!prev || !boardMatrix) return;
+    const n = boardMatrix.length;
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        const before = prev?.[r]?.[c];
+        const after = boardMatrix?.[r]?.[c];
+        if (!before && after) {
+          const placedByOpponent =
+            (after === "black" && playerColor === "white") ||
+            (after === "white" && playerColor === "black");
+          if (placedByOpponent) {
+            setLastOppMove({ r, c });
+            setTimeout(() => setLastOppMove(null), 1400);
+            return;
+          }
+        }
+      }
+    }
+  }, [boardMatrix, playerColor]);
+
   const showEmote = useCallback((emoji) => {
     if (!emoji) return;
     setEmote(emoji);
@@ -577,123 +614,125 @@ export default function GameRoom() {
   }, []);
 
   const appendMessage = useCallback((entry) => {
-    const id = `${entry.type}:${entry.senderId}:${entry.sentAt}`;
+    const stamp = entry?.sentAt != null ? entry.sentAt : `${Date.now()}:${Math.random().toString(36).slice(2,8)}`;
+    const id = `${entry.type}:${entry.senderId}:${stamp}`;
     if (processedMessageIdsRef.current.has(id)) {
       return;
     }
     processedMessageIdsRef.current.add(id);
     setMessages((prev) => {
-      const next = [...prev, entry];
+      const next = [...prev, { ...entry, id }];
       if (next.length > 150) {
         next.shift();
       }
       return next;
     });
-  }, []);
-
-  const decodeVoiceChunk = (payload) => {
-    if (!payload?.data) return null;
-    try {
-      const binaryString =
-        typeof atob === "function"
-          ? atob(payload.data)
-          : Buffer.from(payload.data, "base64").toString("binary");
-      const len = binaryString.length;
-      const bytes = new Uint8Array(len);
-      for (let i = 0; i < len; i += 1) {
-        bytes[i] = binaryString.charCodeAt(i);
-      }
-      return new Blob([bytes], { type: payload.mimeType || "audio/webm" });
-    } catch (error) {
-      console.warn("Failed to decode voice payload", error);
-      return null;
+    if (!entry.isSelf && entry.type === "chat" && !chatOpen) {
+      setHasUnread(true);
     }
-  };
+  }, [chatOpen]);
 
-  const playVoiceChunk = useCallback(
-    (payload, senderId) => {
-      const blob = decodeVoiceChunk(payload);
-      if (!blob) return;
-      const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
+  // Auto-scroll chat panes to the latest message
+  const desktopChatRef = useRef(null);
+  const modalChatRef = useRef(null);
+  useEffect(() => {
+    try {
+      if (desktopChatRef.current) {
+        desktopChatRef.current.scrollTop = desktopChatRef.current.scrollHeight;
+      }
+      if (chatOpen && modalChatRef.current) {
+        modalChatRef.current.scrollTop = modalChatRef.current.scrollHeight;
+      }
+    } catch (_) {}
+  }, [messages, chatOpen]);
+
+  const remoteAudioRef = useRef(null);
+  const playRemoteStream = useCallback((stream) => {
+    try {
+      const audio = new Audio();
+      audio.srcObject = stream;
+      audio.autoplay = true;
+      audio.muted = isMuted || !sound;
+      remoteAudioRef.current = audio;
       audio.play().catch(() => {});
-      const revoke = () => URL.revokeObjectURL(url);
-      audio.addEventListener("ended", revoke, { once: true });
-      setTimeout(revoke, 8000);
-      appendMessage({
-        id: `voice:${senderId}:${Date.now()}`,
-        senderId,
-        senderLabel: String(senderId) === String(playerId) ? "You" : `Player ${senderId}`,
-        text: "[Voice message]",
-        type: "voice",
-        sentAt: Date.now(),
-        isSelf: String(senderId) === String(playerId),
-      });
-    },
-    [appendMessage, playerId]
-  );
+    } catch (_e) {}
+  }, [isMuted, sound]);
+
+  useEffect(() => {
+    if (remoteAudioRef.current) {
+      remoteAudioRef.current.muted = isMuted || !sound;
+    }
+  }, [isMuted, sound]);
 
   useEffect(() => {
     if (!roomId || !playerId) {
       return undefined;
     }
     const { token } = getAuthData() || {};
-    const wsUrl = buildCommunicationStreamUrl(API_BASE_URL, roomId, playerId, token);
-    const channel = createCommunicationChannel({
-      roomId,
-      playerId,
-      onEvent: (event) => {
-        if (!event) return;
-        switch (event.type) {
-          case "chat": {
-            const isSelf = String(event.senderId) === String(playerId);
-            appendMessage({
-              id: `chat:${event.senderId}:${event.sentAt}`,
-              senderId: event.senderId,
-              senderLabel: isSelf ? "You" : `Player ${event.senderId}`,
-              text: event.payload?.message || "",
-              type: "chat",
-              sentAt: event.sentAt,
-              isSelf,
-            });
-            break;
-          }
-          case "emote":
-            showEmote(event.payload?.emote);
-            break;
-          case "voice":
-            playVoiceChunk(event.payload, event.senderId);
-            break;
-          case "hello":
-            if (event.senderId && String(event.senderId) !== String(playerId)) {
-              setKnownPlayers((prev) => {
-                const id = String(event.senderId);
-                if (prev.includes(id)) {
-                  return prev;
-                }
-                return [...prev, id];
-              });
-            }
-            break;
-          case "bye":
-            if (event.senderId) {
-              setKnownPlayers((prev) =>
-                prev.filter((id) => String(id) !== String(event.senderId))
-              );
-            }
-            break;
-          default:
-            break;
-        }
-      },
-      wsUrl,
-    });
-    communicationRef.current = channel;
+    const useLiveKit = String(process.env.REACT_APP_USE_LIVEKIT || "").toLowerCase() === "true";
+
+    let controller = null;
+    if (useLiveKit) {
+      const lk = createLivekitVoice({
+        roomId,
+        playerId,
+        onConnected: () => setVoiceConnected(true),
+        onDisconnected: () => { setVoiceConnected(false); setMicEnabled(false); },
+        onMicChanged: (on) => setMicEnabled(!!on),
+        onChat: ({ senderId, message, sentAt }) => {
+          const isSelf = String(senderId) === String(playerId);
+          const profile = resolveProfile(String(senderId));
+          appendMessage({
+            id: `chat:${senderId}:${sentAt}`,
+            senderId,
+            senderLabel: isSelf ? "You" : (profile?.nickname || `Player ${senderId}`),
+            text: message || "",
+            type: "chat",
+            sentAt,
+            isSelf,
+          });
+        },
+        onEmote: (em) => showEmote(em),
+      });
+      lk.connect().catch(() => {});
+      controller = {
+        async setMic(on) { try { await lk.setMic(on); } catch (_) {} },
+        async sendChat(message) { try { await lk.sendChat(message); } catch (_) {} },
+        async sendEmote(em) { try { await lk.sendEmote(em); } catch (_) {} },
+        close() { try { lk.disconnect(); } catch (_) {} },
+      };
+    } else {
+      const rtc = createRtcChannel({
+        roomId,
+        playerId,
+        token,
+        onChat: ({ senderId, message, sentAt }) => {
+          const isSelf = String(senderId) === String(playerId);
+          const profile = resolveProfile(String(senderId));
+          appendMessage({
+            id: `chat:${senderId}:${sentAt}`,
+            senderId,
+            senderLabel: isSelf ? "You" : (profile?.nickname || `Player ${senderId}`),
+            text: message || "",
+            type: "chat",
+            sentAt,
+            isSelf,
+          });
+        },
+        onEmote: (emote) => showEmote(emote),
+        onPresence: () => {},
+        onRemoteAudio: (stream) => playRemoteStream(stream),
+      });
+      controller = rtc;
+    }
+    rtcRef.current = controller;
     return () => {
-      channel.close();
-      communicationRef.current = null;
+      try { controller?.close(); } catch (_) {}
+      rtcRef.current = null;
+      setVoiceConnected(false);
+      setMicEnabled(false);
     };
-  }, [appendMessage, playVoiceChunk, playerId, roomId, showEmote]);
+  }, [appendMessage, playerId, roomId, showEmote, playRemoteStream, resolveProfile]);
 
   useEffect(() => {
     if (winnerCode == null || winnerCode < 0) {
@@ -723,7 +762,8 @@ export default function GameRoom() {
         : "/sounds/lose.mp3";
 
     const outcomeAudio = new Audio(audioSrc);
-    outcomeAudio.volume = playerWon ? 0.7 : 0.55;
+    const base = Math.min(1, Math.max(0, sfxVolume ?? 0.3));
+    outcomeAudio.volume = playerWon ? Math.min(1, base + 0.4) : Math.min(1, base + 0.25);
     outcomeAudio.play().catch(() => {});
   }, [winnerCode, playerColor, sound, isMuted]);
 
@@ -781,8 +821,25 @@ export default function GameRoom() {
           modeType: gameState.modeType || "CASUAL", // Get mode from game state, default to CASUAL
         };
 
-        await rankingApi.settleMatch(settlementData);
-        console.log("Match settled successfully by winner:", settlementData);
+        const response = await rankingApi.settleMatch(settlementData);
+        console.log("Match settled successfully:", response);
+
+        // Store reward data for display
+        if (response) {
+          // Determine which reward to show (for current player)
+          const myReward = winnerCode === 0
+            ? (String(playerId) === String(blackPlayerId) ? response.player1Reward : response.player2Reward)
+            : (String(playerId) === String(response.winnerId) ? response.winnerReward : response.loserReward);
+
+          if (myReward) {
+            setMatchReward({
+              ...myReward,
+              modeType: response.modeType,
+              isWinner: winnerCode !== 0 && String(playerId) === String(response.winnerId),
+              isDraw: winnerCode === 0,
+            });
+          }
+        }
       } catch (error) {
         console.error("Failed to settle match:", error);
         // Reset on error to allow retry
@@ -830,7 +887,9 @@ export default function GameRoom() {
       setGameState(state);
       refreshGameState();
       if (!isMuted && sound) {
-        new Audio("/sounds/place.wav").play().catch(() => {});
+        const a = new Audio("/sounds/place.wav");
+        a.volume = Math.min(1, Math.max(0, sfxVolume ?? 0.3));
+        a.play().catch(() => {});
       }
     } catch (err) {
       toast.error(err?.message || "Move failed.");
@@ -929,84 +988,12 @@ export default function GameRoom() {
   };
 
   const stopVoiceTransmission = useCallback(() => {
-    if (mediaRecorderRef.current) {
-      const recorder = mediaRecorderRef.current;
-      recorder.ondataavailable = null;
-      if (recorder.state !== "inactive") {
-        recorder.stop();
-      }
-      mediaRecorderRef.current = null;
-    }
-    if (voiceStreamRef.current) {
-      voiceStreamRef.current.getTracks().forEach((track) => track.stop());
-      voiceStreamRef.current = null;
-    }
+    if (rtcRef.current) rtcRef.current.setMic(false);
     if (micOn) {
       setMicOn(false);
       toast.info("Voice channel disabled.");
     }
   }, [micOn]);
-
-  const sendVoiceBlob = useCallback(
-    async (blob) => {
-      if (!blob || !blob.size) return;
-      const arrayBuffer = await blob.arrayBuffer();
-      const bytes = new Uint8Array(arrayBuffer);
-      let binary = "";
-      for (let i = 0; i < bytes.byteLength; i += 1) {
-        binary += String.fromCharCode(bytes[i]);
-      }
-      const base64 = btoa(binary);
-      communicationRef.current?.sendVoiceChunk({
-        mimeType: blob.type || "audio/webm",
-        data: base64,
-      });
-    },
-    []
-  );
-
-  const startVoiceTransmission = useCallback(async () => {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      toast.error("Voice chat is not supported in this browser.");
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      voiceStreamRef.current = stream;
-      const recorder = new MediaRecorder(stream, {
-        mimeType:
-          MediaRecorder.isTypeSupported("audio/webm")
-            ? "audio/webm"
-            : undefined,
-      });
-      mediaRecorderRef.current = recorder;
-      recorder.ondataavailable = async (event) => {
-        if (event.data && event.data.size > 0) {
-          await sendVoiceBlob(event.data);
-        }
-      };
-      recorder.onerror = (err) => {
-        console.warn("MediaRecorder error", err);
-        toast.error("Voice channel encountered an error.");
-        stopVoiceTransmission();
-      };
-      recorder.start(1500);
-      setMicOn(true);
-      toast.success("Voice channel enabled.");
-    } catch (error) {
-      console.warn("Unable to access microphone", error);
-      toast.error("Unable to access microphone.");
-      stopVoiceTransmission();
-    }
-  }, [sendVoiceBlob, stopVoiceTransmission]);
-
-  const toggleVoice = () => {
-    if (micOn) {
-      stopVoiceTransmission();
-    } else {
-      startVoiceTransmission();
-    }
-  };
 
   const handleRestartGame = async () => {
     if (!roomId || !playerId || gameStatus !== "FINISHED") {
@@ -1036,7 +1023,7 @@ export default function GameRoom() {
     } catch (err) {
       console.warn("Failed to leave room gracefully:", err);
     } finally {
-      stopVoiceTransmission();
+      if (rtcRef.current) rtcRef.current.setMic(false);
       navigate("/");
     }
   };
@@ -1047,18 +1034,18 @@ export default function GameRoom() {
     if (!trimmed) {
       return;
     }
-    if (communicationRef.current) {
-      communicationRef.current.sendChat(trimmed);
-    } else {
-      appendMessage({
-        id: `local:${playerId}:${Date.now()}`,
-        senderId: playerId,
-        senderLabel: "You",
-        text: trimmed,
-        type: "chat",
-        sentAt: Date.now(),
-        isSelf: true,
-      });
+    // Echo locally so you always see your own message instantly
+    appendMessage({
+      id: `local:${playerId}:${Date.now()}`,
+      senderId: playerId,
+      senderLabel: "You",
+      text: trimmed,
+      type: "chat",
+      sentAt: Date.now(),
+      isSelf: true,
+    });
+    if (rtcRef.current) {
+      rtcRef.current.sendChat(trimmed);
     }
     setInput("");
   };
@@ -1066,7 +1053,7 @@ export default function GameRoom() {
   const sendEmote = (emoji) => {
     if (!emoji) return;
     showEmote(emoji);
-    communicationRef.current?.sendEmote(emoji);
+    rtcRef.current?.sendEmote(emoji);
   };
 
   const INTERSECTIONS = boardSize;
@@ -1077,20 +1064,20 @@ export default function GameRoom() {
 
   useEffect(() => {
     return () => {
-      stopVoiceTransmission();
+      if (rtcRef.current) rtcRef.current.setMic(false);
     };
-  }, [stopVoiceTransmission]);
+  }, []);
 
   return (
     <div className="relative min-h-screen w-full bg-[#F1F1F1] dark:bg-[#0D1B2A] text-gray-900 dark:text-gray-100 overflow-hidden">
       <BackgroundAnimation stoneCount={30} intensity={14} />
 
-      <div className="relative z-10 flex flex-col items-center pb-6">
+      <div className="relative z-10 flex flex-col items-center pb-28 lg:pb-6">
         <h1 className="text-3xl sm:text-4xl font-extrabold my-4 bg-gradient-to-r from-[#003D7C] to-[#EF7C00] bg-clip-text text-transparent">
           Game Room
         </h1>
 
-        <SectionCard className="w-full max-w-5xl mb-4 bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-4 sm:p-6">
+        <SectionCard className="w-full max-w-5xl mb-4 bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-4 sm:p-6 lg:hidden">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 text-sm sm:text-base">
             <div>
               <div className="flex items-center gap-2 mb-2">
@@ -1182,76 +1169,112 @@ export default function GameRoom() {
               {gameError}
             </div>
           )}
+          {/* Players (inline on mobile only) */}
+          <div className="mt-3 text-sm text-gray-700 dark:text-gray-300 lg:hidden">
+            <h3 className="font-semibold mb-1">Players</h3>
+            <ul className="space-y-1">
+              {uniqueKnownPlayers.length > 0 ? (
+                uniqueKnownPlayers.map((id) => {
+                  const profile = resolveProfile(id);
+                  const isSelf = String(id) === String(playerId);
+                  return (
+                    <li key={id} className="flex items-center justify-between">
+                      <button
+                        type="button"
+                        onClick={() => handleViewProfile(profile.userId)}
+                        className="text-left underline-offset-4 hover:underline focus:underline text-[#003D7C] dark:text-[#FFD166]"
+                        title={`View ${profile.nickname}'s profile`}
+                      >
+                        {profile.nickname || `Player ${id}`}
+                      </button>
+                      <span className="text-xs text-gray-500">{isSelf ? "You" : `#${profile.userId}`}</span>
+                    </li>
+                  );
+                })
+              ) : (
+                <li>No players yet.</li>
+              )}
+            </ul>
+          </div>
         </SectionCard>
 
-        {/* Controls Bar */}
-        <div className="sticky top-0 z-20 w-full bg-white/80 dark:bg-[#0F2538]/80 backdrop-blur rounded-b-xl shadow-sm p-3 flex flex-wrap justify-center items-center gap-3 sm:gap-4">
-          <div className="flex items-center gap-2 sm:gap-3">
-            <button
-              onClick={toggleVoice}
-              className={`p-2 sm:p-2.5 rounded-full transition ${
-                micOn ? "bg-[#EF7C00] text-white" : "bg-gray-300 dark:bg-gray-700"
-              }`}
-              title={micOn ? "Mute microphone" : "Enable microphone"}
-            >
-              {micOn ? <Mic size={18} /> : <MicOff size={18} />}
-            </button>
-
-            <button
-              onClick={() => setIsMuted(!isMuted)}
-              className={`p-2 sm:p-2.5 rounded-full transition ${
-                isMuted ? "bg-gray-300 dark:bg-gray-700" : "bg-[#EF7C00] text-white"
-              }`}
-              title={isMuted ? "Enable sound" : "Mute sound"}
-            >
-              {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-            </button>
-          </div>
-
-          <div className="hidden sm:block w-px h-6 bg-gray-300 dark:bg-gray-700" />
-
-          <div className="flex flex-wrap justify-center items-center gap-2 sm:gap-3 text-xs sm:text-sm">
-            <button
-              onClick={handleRequestUndo}
-              disabled={!canInteract || requestingUndo}
-              className="flex items-center justify-center gap-1 px-3 py-1.5 bg-white/80 dark:bg-gray-800/70 border border-gray-400 rounded transition hover:border-[#EF7C00] hover:shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              <RotateCcw size={16} />
-              Undo
-            </button>
-            <button
-              onClick={handleProposeDraw}
-              disabled={!canInteract || proposingDraw}
-              className="flex items-center justify-center gap-1 px-3 py-1.5 bg-white/80 dark:bg-gray-800/70 border border-gray-400 rounded transition hover:border-[#EF7C00] hover:shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              <Handshake size={16} />
-              Draw
-            </button>
-            <button
-              onClick={handleSurrender}
-              disabled={surrendering || !canInteract}
-              className="flex items-center justify-center gap-1 px-3 py-1.5 bg-white/80 dark:bg-gray-800/70 border border-gray-400 rounded transition hover:border-[#EF7C00] hover:shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              <ShieldOff size={16} />
-              Surrender
-            </button>
-            {gameStatus === "FINISHED" && (
-              <button
-                onClick={handleRestartGame}
-                disabled={restarting}
-                className="flex items-center justify-center gap-1 px-3 py-1.5 bg-white/80 dark:bg-gray-800/70 border border-gray-400 rounded transition hover:border-[#EF7C00] hover:shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                <RefreshCcw size={16} />
-                {restarting ? "Restarting..." : "Restart"}
-              </button>
-            )}
-          </div>
-        </div>
+        {/* Controls Bar removed to de-clutter; controls moved to panes below */}
 
         <div className="flex flex-col lg:flex-row gap-6 w-full max-w-6xl mt-6 px-3">
+          {/* Left Column (desktop): compact room + players */}
+          <div className="hidden lg:flex lg:w-[320px]">
+            <SectionCard className="w-full bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-3 text-sm">
+              <div className="mb-2">
+                <span className="font-semibold text-[#003D7C] dark:text-[#FFD166]">Room:</span>{" "}
+                <span className="font-mono">{roomCode || "—"}</span>
+              </div>
+              <div className="mb-2">
+                <span className="font-semibold">Status:</span> {statusLabel(gameStatus)}
+              </div>
+              <div className="mb-2">
+                <span className="font-semibold">Players</span>
+                <ul className="mt-1 space-y-1">
+                  {uniqueKnownPlayers.map((id) => {
+                    const profile = resolveProfile(id);
+                    const isSelf = String(id) === String(playerId);
+                    return (
+                      <li key={id} className="flex items-center justify-between">
+                        <button type="button" onClick={() => handleViewProfile(profile.userId)} className="text-left underline-offset-4 hover:underline focus:underline text-[#003D7C] dark:text-[#FFD166]">
+                          {profile.nickname || `Player ${id}`}
+                        </button>
+                        <span className="text-xs text-gray-500">{isSelf ? "You" : `#${profile.userId}`}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+              <div className="flex gap-2">
+                <button onClick={handleToggleReady} disabled={readying || !roomId || !playerId} className={`flex-1 px-3 py-1.5 rounded-md text-sm font-semibold transition ${playerReady ? "bg-green-600 text-white" : "bg-[#003D7C] text-white hover:bg-[#EF7C00]"}`}>
+                  {readying ? "Updating..." : playerReady ? "Ready ✅" : "Ready Up"}
+                </button>
+                <button onClick={handleLeaveRoom} className="px-3 py-1.5 rounded-md text-sm font-semibold bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700">Leave</button>
+              </div>
+
+              {/* Comms + actions */}
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <button onClick={() => { if (micOn) { rtcRef.current?.setMic(false); setMicOn(false); toast.info("Voice channel disabled."); } else { rtcRef.current?.setMic(true); setMicOn(true); toast.success("Voice channel enabled."); } }} className={`flex items-center justify-center gap-2 px-3 py-1.5 rounded border ${micOn ? 'bg-[#EF7C00] text-white' : 'bg-white dark:bg-gray-800'}`}>
+                  {micOn ? <Mic size={16}/> : <MicOff size={16}/>}<span>Mic</span>
+                </button>
+                <button onClick={() => setIsMuted(!isMuted)} className={`flex items-center justify-center gap-2 px-3 py-1.5 rounded border ${isMuted ? 'bg-white dark:bg-gray-800' : 'bg-[#EF7C00] text-white'}`}>
+                  {isMuted ? <VolumeX size={16}/> : <Volume2 size={16}/>}<span>Speaker</span>
+                </button>
+                <button onClick={handleRequestUndo} disabled={!canInteract || requestingUndo} className="flex items-center justify-center gap-2 px-3 py-1.5 rounded border disabled:opacity-60">
+                  <RotateCcw size={16}/><span>Undo</span>
+                </button>
+                <button onClick={handleProposeDraw} disabled={!canInteract || proposingDraw} className="flex items-center justify-center gap-2 px-3 py-1.5 rounded border disabled:opacity-60">
+                  <Handshake size={16}/><span>Draw</span>
+                </button>
+                <button onClick={handleSurrender} disabled={surrendering || !canInteract} className="flex items-center justify-center gap-2 px-3 py-1.5 rounded border disabled:opacity-60 col-span-2">
+                  <ShieldOff size={16}/><span>Surrender</span>
+                </button>
+                {gameStatus === 'FINISHED' && (
+                  <button onClick={handleRestartGame} disabled={restarting} className="flex items-center justify-center gap-2 px-3 py-1.5 rounded border disabled:opacity-60 col-span-2">
+                    <RefreshCcw size={16}/><span>{restarting ? 'Restarting...' : 'Restart'}</span>
+                  </button>
+                )}
+              </div>
+            </SectionCard>
+          </div>
+
           {/* Game Board */}
           <div className="flex-1 flex flex-col items-center">
             <SectionCard className="w-full bg-white/90 dark:bg-[#0F2538] p-3 sm:p-4 rounded-xl shadow-md flex flex-col items-center">
+              {/* Turn badge (outside board) */}
+              {gameStatus === "PLAYING" && (
+                <div className="mb-2 text-center text-xs font-semibold">
+                  {isMyTurn ? (
+                    <span className="px-3 py-0.5 rounded-full bg-white/90 dark:bg-gray-800/90 border border-gray-300 dark:border-gray-700 text-green-600">Your Turn</span>
+                  ) : (
+                    <span className="px-3 py-0.5 rounded-full bg-white/90 dark:bg-gray-800/90 border border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300">Opponent Turn</span>
+                  )}
+                </div>
+              )}
+
               <div
                 className={`relative aspect-square w-full max-w-[600px] rounded-lg shadow-inner border-2 dark:border-gray-700 ${boardCursorClass}`}
                 style={{
@@ -1323,6 +1346,23 @@ export default function GameRoom() {
                           )}
                           {cell && (
                             <div className="relative flex items-center justify-center w-full h-full">
+                              {(() => {
+                                if (!lastOppMove) return null;
+                                const match = lastOppMove.r === rIdx && lastOppMove.c === cIdx;
+                                if (!match) return null;
+                                return (
+                                  <>
+                                    <div
+                                      className="absolute rounded-full animate-ping"
+                                      style={{ width: "85%", height: "85%", backgroundColor: "rgba(59,130,246,0.25)", zIndex: 0, pointerEvents: "none" }}
+                                    />
+                                    <div
+                                      className="absolute rounded-full"
+                                      style={{ width: "75%", height: "75%", border: "2px solid rgba(59,130,246,0.9)", boxShadow: "0 0 14px rgba(59,130,246,0.6)", zIndex: 0, pointerEvents: "none" }}
+                                    />
+                                  </>
+                                );
+                              })()}
                               {isWinningStone && (
                                 <>
                                   <div
@@ -1415,109 +1455,110 @@ export default function GameRoom() {
                 </div>
               )}
 
+              {/* Match Reward Display */}
+              {matchReward && gameStatus === "FINISHED" && (
+                <div className="mt-4 w-full max-w-[600px] bg-gradient-to-br from-[#003D7C]/10 to-[#EF7C00]/10 dark:from-[#003D7C]/20 dark:to-[#EF7C00]/20 rounded-xl p-4 border-2 border-[#EF7C00]/30 animate-fade-in">
+                  <div className="text-center mb-3">
+                    <h3 className="text-lg font-bold text-[#003D7C] dark:text-[#FFD166]">
+                      {matchReward.isDraw ? "🤝 Draw - Match Rewards" : matchReward.isWinner ? "🎉 Victory Rewards!" : "💪 Match Rewards"}
+                    </h3>
+                    <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
+                      {matchReward.modeType === "RANKED" ? "⭐ Ranked Match" : "🎮 Casual Match"}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    {/* Experience */}
+                    <div className="bg-white/80 dark:bg-gray-800/80 rounded-lg p-3 text-center">
+                      <div className="text-xs text-gray-600 dark:text-gray-400 mb-1">Experience</div>
+                      <div className="text-2xl font-bold text-[#003D7C] dark:text-[#4B8CD9]">
+                        {matchReward.expChange > 0 ? '+' : ''}{matchReward.expChange}
+                      </div>
+                      <div className="text-xs text-gray-500 mt-1">
+                        Total: {matchReward.totalExp} XP
+                      </div>
+                    </div>
+
+                    {/* Score */}
+                    <div className="bg-white/80 dark:bg-gray-800/80 rounded-lg p-3 text-center">
+                      <div className="text-xs text-gray-600 dark:text-gray-400 mb-1">Rating</div>
+                      <div className={`text-2xl font-bold ${matchReward.scoreChange >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                        {matchReward.scoreChange > 0 ? '+' : ''}{matchReward.scoreChange}
+                      </div>
+                      <div className="text-xs text-gray-500 mt-1">
+                        Total: {matchReward.totalScore}
+                      </div>
+                    </div>
+
+                    {/* Level */}
+                    {matchReward.leveledUp && (
+                      <div className="col-span-2 bg-gradient-to-r from-yellow-100 to-orange-100 dark:from-yellow-900/30 dark:to-orange-900/30 rounded-lg p-3 text-center border-2 border-yellow-400/50 animate-level-up">
+                        <div className="text-sm font-bold text-yellow-800 dark:text-yellow-300">
+                          🌟 Level Up! {matchReward.oldLevel} → {matchReward.newLevel}
+                        </div>
+                      </div>
+                    )}
+
+                    {!matchReward.leveledUp && (
+                      <div className="col-span-2 bg-white/60 dark:bg-gray-800/60 rounded-lg p-2 text-center">
+                        <div className="text-xs text-gray-600 dark:text-gray-400">
+                          Level {matchReward.newLevel}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {matchReward.modeType === "CASUAL" && matchReward.scoreChange === 0 && (
+                    <div className="mt-3 text-xs text-center text-gray-500 dark:text-gray-400">
+                      💡 Play Ranked matches to earn rating points!
+                    </div>
+                  )}
+                </div>
+              )}
+
               {emote && (
-                <div className="absolute inset-0 flex justify-center items-center text-6xl animate-bounce">
+                <div className="absolute inset-0 z-40 flex justify-center items-center text-6xl animate-bounce">
                   {emote}
                 </div>
               )}
             </SectionCard>
           </div>
 
-          {/* Sidebar */}
-          <div className="w-full lg:w-[320px] flex flex-col gap-4">
-            <SectionCard className="flex flex-col bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-3 sm:p-4 h-[340px]">
-              <h2 className="text-lg font-semibold mb-2">Chat</h2>
-              <div className="flex-1 overflow-y-auto border-b border-gray-300 dark:border-gray-700 pb-2">
-                {messages.map((m, idx) => {
-                  const key = m.id || idx;
-                  const isBlack = gameState?.blackPlayerId && String(m.senderId) === String(gameState.blackPlayerId);
-                  const isWhite = gameState?.whitePlayerId && String(m.senderId) === String(gameState.whitePlayerId);
-                  const colorClass = isBlack
-                    ? "text-[#003D7C]"
-                    : isWhite
-                    ? "text-[#EF7C00]"
-                    : m.isSelf
-                    ? "text-[#2563eb]"
-                    : "text-gray-600 dark:text-gray-300";
-                  return (
-                    <p key={key} className={`text-sm my-1 ${colorClass}`}>
-                      {m.senderLabel || `Player ${m.senderId}`}: {m.text}
-                    </p>
-                  );
-                })}
-              </div>
-              <form
-                onSubmit={handleSendMessage}
-                className="mt-2 flex border rounded-lg overflow-hidden focus-within:ring-1 focus-within:ring-[#EF7C00]"
-              >
-                <input
-                  type="text"
-                  placeholder="Type..."
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  className="flex-1 px-2 py-1 text-sm dark:bg-gray-800 focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  className="bg-[#EF7C00] text-white flex items-center justify-center w-10 hover:bg-[#FFD166]"
-                >
-                  ➤
-                </button>
-              </form>
-            </SectionCard>
-
-            <SectionCard className="bg-white/90 dark:bg-[#0F2538] p-3 rounded-xl shadow-md">
-              <h2 className="text-lg font-semibold mb-2">Emotes</h2>
-              <div className="flex flex-wrap justify-center gap-3">
-                {["😀", "😎", "🔥", "💪", "😡", "🎉", "🤝", "😢", "🤔", "👏"].map(
-                  (emoji) => (
-                    <button
-                      key={emoji}
-                      onClick={() => sendEmote(emoji)}
-                      className="text-2xl transition-transform hover:scale-125"
-                    >
-                      {emoji}
-                    </button>
-                  )
-                )}
-              </div>
-            </SectionCard>
-
-            <SectionCard className="bg-white/90 dark:bg-[#0F2538] p-3 rounded-xl shadow-md text-sm text-gray-600 dark:text-gray-300">
-              <h2 className="text-lg font-semibold mb-2">Players</h2>
-              <ul className="space-y-1">
-                {uniqueKnownPlayers.length > 0 ? (
-                  uniqueKnownPlayers.map((id) => {
-                    const profile = resolveProfile(id);
-                    const isSelf = String(id) === String(playerId);
+          {/* Right Column (desktop): chat + emotes always visible */}
+          <div className="hidden lg:flex lg:w-[320px]">
+            <div className="w-full flex flex-col gap-4">
+              <SectionCard className="w-full bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-3">
+                <h2 className="text-lg font-semibold mb-2">Chat</h2>
+                <div ref={desktopChatRef} className="h-64 overflow-y-auto border border-gray-300 dark:border-gray-700 rounded p-2 mb-2 bg-white dark:bg-gray-800">
+                  {messages.map((m, idx) => {
+                    const key = m.id || idx;
+                    const isBlack = gameState?.blackPlayerId && String(m.senderId) === String(gameState.blackPlayerId);
+                    const isWhite = gameState?.whitePlayerId && String(m.senderId) === String(gameState.whitePlayerId);
+                    const colorClass = isBlack ? 'text-[#003D7C]' : isWhite ? 'text-[#EF7C00]' : m.isSelf ? 'text-[#2563eb]' : 'text-gray-600 dark:text-gray-300';
+                    const resolved = m.isSelf ? { nickname: 'You' } : resolveProfile(String(m.senderId));
+                    const label = resolved?.nickname || `Player ${m.senderId}`;
                     return (
-                      <li
-                        key={id}
-                        className="flex items-center justify-between gap-2"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleViewProfile(profile.userId)}
-                          className="text-left text-[#003D7C] dark:text-[#FFD166] underline-offset-4 hover:underline focus:underline"
-                          title={`View ${profile.nickname}'s profile`}
-                        >
-                          {profile.nickname}
-                        </button>
-                        <span className="text-xs text-gray-500 dark:text-gray-400">
-                          #{profile.userId}
-                          {isSelf ? " • You" : ""}
-                        </span>
-                      </li>
+                      <p key={key} className={`text-sm my-1 ${colorClass}`}>
+                        {label}: {m.text}
+                      </p>
                     );
-                  })
-                ) : (
-                  <li>No players registered yet.</li>
-                )}
-              </ul>
-              <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-                Status: {lobbyStatus}
-              </p>
-            </SectionCard>
+                  })}
+                </div>
+                <form onSubmit={handleSendMessage} className="flex border rounded-lg overflow-hidden focus-within:ring-1 focus-within:ring-[#EF7C00]">
+                  <input type="text" placeholder="Type..." value={input} onChange={(e) => setInput(e.target.value)} className="flex-1 px-2 py-1 text-sm dark:bg-gray-800 focus:outline-none" />
+                  <button type="submit" className="bg-[#EF7C00] text-white flex items-center justify-center w-12 hover:bg-[#D66D00]">Send</button>
+                </form>
+              </SectionCard>
+
+              <SectionCard className="w-full bg-white/90 dark:bg-[#0F2538] rounded-xl shadow-md p-3 text-center">
+                <h2 className="text-lg font-semibold mb-2">Emotes</h2>
+                <div className="flex flex-wrap justify-center gap-3 text-2xl">
+                  {["😀","😎","🔥","💪","😡","🎉","🤝","😢","🤔","👏"].map((emoji) => (
+                    <button key={emoji} onClick={() => sendEmote(emoji)} className="transition-transform hover:scale-125">{emoji}</button>
+                  ))}
+                </div>
+              </SectionCard>
+            </div>
           </div>
         </div>
 
@@ -1604,27 +1645,155 @@ export default function GameRoom() {
                     Accept Restart
                   </button>
                 </div>
+          </div>
+        </div>
+        )}
+
+        {/* Spacer so the fixed mobile action bar doesn't cover content */}
+        <div className="h-28 lg:hidden" />
+
+        {/* Mobile Action Bar (mic/speaker/undo/draw/surrender/chat/emotes) */}
+        <div className="lg:hidden fixed bottom-3 left-3 right-3 z-40">
+          <div className="bg-white/95 dark:bg-[#0F2538]/95 backdrop-blur rounded-2xl shadow-xl border border-gray-200 dark:border-gray-700">
+            <div className="grid grid-cols-4 gap-2 p-2 text-[11px]">
+              <button
+                onClick={() => {
+                  if (micOn) {
+                    rtcRef.current?.setMic(false);
+                    setMicOn(false);
+                    toast.info("Voice channel disabled.");
+                  } else {
+                    rtcRef.current?.setMic(true);
+                    setMicOn(true);
+                    toast.success("Voice channel enabled.");
+                  }
+                }}
+                className={`flex flex-col items-center justify-center gap-1 px-2 py-2 rounded border ${
+                  micOn ? 'bg-[#EF7C00] text-white border-transparent' : 'bg-white dark:bg-gray-800'
+                }`}
+                title="Toggle microphone"
+              >
+                {micOn ? <Mic size={16}/> : <MicOff size={16}/>}
+                <span>Mic</span>
+              </button>
+
+              <button
+                onClick={() => setIsMuted(!isMuted)}
+                className={`flex flex-col items-center justify-center gap-1 px-2 py-2 rounded border ${
+                  isMuted ? 'bg-white dark:bg-gray-800' : 'bg-[#EF7C00] text-white border-transparent'
+                }`}
+                title="Toggle speaker"
+              >
+                {isMuted ? <VolumeX size={16}/> : <Volume2 size={16}/>}<span>Speaker</span>
+              </button>
+
+              <button
+                onClick={handleRequestUndo}
+                disabled={!canInteract || requestingUndo}
+                className="flex flex-col items-center justify-center gap-1 px-2 py-2 rounded border disabled:opacity-60"
+                title="Request undo"
+              >
+                <RotateCcw size={16}/><span>Undo</span>
+              </button>
+
+              <button
+                onClick={handleProposeDraw}
+                disabled={!canInteract || proposingDraw}
+                className="flex flex-col items-center justify-center gap-1 px-2 py-2 rounded border disabled:opacity-60"
+                title="Propose draw"
+              >
+                <Handshake size={16}/><span>Draw</span>
+              </button>
+
+              <button
+                onClick={handleSurrender}
+                disabled={surrendering || !canInteract}
+                className="flex flex-col items-center justify-center gap-1 px-2 py-2 rounded border disabled:opacity-60 col-span-2"
+                title="Surrender"
+              >
+                <ShieldOff size={16}/><span>Surrender</span>
+              </button>
+
+              <button
+                onClick={() => { setChatOpen(true); setHasUnread(false); }}
+                className="relative flex flex-col items-center justify-center gap-1 px-2 py-2 rounded border bg-white dark:bg-gray-800"
+                title="Open chat"
+              >
+                <MessageCircle size={16}/><span>Chat</span>
+                {hasUnread && (
+                  <span className="absolute -top-1 -right-1 h-3 w-3 rounded-full bg-red-500 animate-pulse" />
+                )}
+              </button>
+
+              <button
+                onClick={() => setEmoteOpen(true)}
+                className="flex flex-col items-center justify-center gap-1 px-2 py-2 rounded border bg-white dark:bg-gray-800"
+                title="Open emotes"
+              >
+                <Smile size={16}/><span>Emotes</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Chat Modal */}
+        {chatOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+            <div className="bg-white dark:bg-[#0F2538] rounded-xl shadow-2xl p-4 w-full max-w-lg mx-4">
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-lg font-semibold">Chat</h3>
+                <button className="px-2 py-1 rounded bg-gray-200 dark:bg-gray-700" onClick={() => { setChatOpen(false); setHasUnread(false); }}>Close</button>
+              </div>
+              <div ref={modalChatRef} className="h-64 overflow-y-auto border border-gray-300 dark:border-gray-700 rounded p-2 mb-2 bg-white dark:bg-gray-800">
+                {messages.map((m, idx) => {
+                  const key = m.id || idx;
+                  const isBlack = gameState?.blackPlayerId && String(m.senderId) === String(gameState.blackPlayerId);
+                  const isWhite = gameState?.whitePlayerId && String(m.senderId) === String(gameState.whitePlayerId);
+                  const colorClass = isBlack
+                    ? "text-[#003D7C]"
+                    : isWhite
+                    ? "text-[#EF7C00]"
+                    : m.isSelf
+                    ? "text-[#2563eb]"
+                    : "text-gray-600 dark:text-gray-300";
+                  const resolved = m.isSelf ? { nickname: 'You' } : resolveProfile(String(m.senderId));
+                  const label = resolved?.nickname || `Player ${m.senderId}`;
+                  return (
+                    <p key={key} className={`text-sm my-1 ${colorClass}`}>
+                      {label}: {m.text}
+                    </p>
+                  );
+                })}
+              </div>
+              <form onSubmit={handleSendMessage} className="flex border rounded-lg overflow-hidden focus-within:ring-1 focus-within:ring-[#EF7C00]">
+                <input type="text" placeholder="Type..." value={input} onChange={(e) => setInput(e.target.value)} className="flex-1 px-2 py-1 text-sm dark:bg-gray-800 focus:outline-none" />
+                <button type="submit" className="bg-[#EF7C00] text-white flex items-center justify-center w-12 hover:bg-[#D66D00]">Send</button>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* Emotes Modal */}
+        {emoteOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+            <div className="bg-white dark:bg-[#0F2538] rounded-xl shadow-2xl p-4 w-full max-w-md mx-4 text-center">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-lg font-semibold">Emotes</h3>
+                <button className="px-2 py-1 rounded bg-gray-200 dark:bg-gray-700" onClick={() => setEmoteOpen(false)}>Close</button>
+              </div>
+              <div className="flex flex-wrap justify-center gap-3 text-3xl">
+                {["😀", "😎", "🔥", "💪", "😡", "🎉", "🤝", "😢", "🤔", "👏"].map((emoji) => (
+                  <button key={emoji} onClick={() => { sendEmote(emoji); setEmoteOpen(false); }} className="transition-transform hover:scale-125">
+                    {emoji}
+                  </button>
+                ))}
               </div>
             </div>
+          </div>
         )}
       </div>
     </div>
   );
 }
 
-function buildCommunicationStreamUrl(baseUrl, roomId, playerId, token) {
-  try {
-    const scheme = baseUrl.startsWith("https") ? "wss" : "ws";
-    const normalizedBase = baseUrl.replace(/^https?/, scheme);
-    const url = new URL("/api/communication/stream", normalizedBase.endsWith("/") ? normalizedBase : `${normalizedBase}/`);
-    url.searchParams.set("roomId", String(roomId));
-    url.searchParams.set("playerId", String(playerId));
-    if (token) {
-      url.searchParams.set("token", token);
-    }
-    return url.toString();
-  } catch (error) {
-    console.warn("Failed to build communication WebSocket URL", error);
-    return undefined;
-  }
-}
+// (legacy communication builder removed)

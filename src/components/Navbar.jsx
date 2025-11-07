@@ -31,6 +31,7 @@ export default function Navbar() {
     { name: "Leaderboard", path: "/leaderboard" },
     { name: "Settings", path: "/settings" },
     { name: "Profile", path: "/profile" },
+    { name: "About Us", path: "/credits" },
   ];
 
   const handleLoginClick = async () => {
@@ -67,6 +68,7 @@ export default function Navbar() {
       >
         {/* Brand */}
         <div
+          data-tour="nav-brand"
           className="text-2xl font-bold tracking-wide cursor-pointer"
           onClick={() => navigate("/")}
         >
@@ -80,6 +82,7 @@ export default function Navbar() {
               key={name}
               to={path}
               end
+              data-tour={`nav-${name.toLowerCase()}`}
               className={({ isActive }) =>
                 `group relative transition duration-300 ${
                   isActive ? "text-[#EF7C00]" : "hover:text-[#EF7C00]"
@@ -97,6 +100,7 @@ export default function Navbar() {
 
           {/* Desktop Login/Logout */}
           <button
+            data-tour="nav-login"
             onClick={handleLoginClick}
             className={`ml-6 px-5 py-1.5 rounded-md border-2 text-sm font-semibold transition-all duration-300
             ${
