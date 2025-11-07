@@ -194,7 +194,6 @@ build-and-push-prod:
     - docker image prune -f
   only:
     - main
-    - feature/deploy-prod
 
 deploy-swarm-prod:
   stage: prod-deploy
@@ -219,4 +218,3 @@ deploy-swarm-prod:
     url: https://gomoku.goodyhao.me
   only:
     - main
-    - feature/deploy-prod
